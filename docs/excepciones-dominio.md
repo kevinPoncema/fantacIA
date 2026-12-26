@@ -48,6 +48,36 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `InvalidEncryptedPayloadDimensionsException` | `invalid_encrypted_payload_dimensions` | `500` | `false` | La credencial almacenada está dañada o incompleta. | El IV decodificado no mide 12 bytes, el `authTag` no mide 16 bytes o el ciphertext está vacío. |
 | `EncryptedCredentialIntegrityException` | `encrypted_credential_integrity_failed` | `500` | `false` | No fue posible verificar la integridad de la credencial almacenada. | Falla la verificación `authTag` de AES-256-GCM al descifrar (manipulación o clave maestra distinta). |
 
+### 3.2 Usuarios (`shared/exceptions/user.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `InvalidCredentialsException` | `invalid_credentials` | `401` | `false` | Correo o contraseña incorrectos. | El correo no existe o la contraseña no coincide con `passwordHash`. |
+| `EmailAlreadyExistsException` | `email_already_exists` | `409` | `false` | Ya existe una cuenta registrada con ese correo electrónico. | Intento de registro con un correo ya existente (normalizado en minúsculas). |
+| `UsernameAlreadyExistsException` | `username_already_exists` | `409` | `false` | Ese nombre de usuario ya está en uso. | Intento de registro o actualización de perfil con un `username` duplicado. |
+| `UserNotFoundException` | `user_not_found` | `404` | `false` | No se encontró el usuario solicitado. | No existe el registro de usuario referenciado por el token. |
+
+### 3.3 Sesiones (`shared/exceptions/session.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `InvalidOrExpiredSessionException` | `invalid_or_expired_session` | `401` | `false` | Tu sesión expiró. Vuelve a iniciar sesión. | Access JWT ausente/inválido/expirado, refresh cookie ausente/inválida o sesión revocada/expirada en BD. |
+| `SessionNotFoundException` | `session_not_found` | `404` | `false` | No se encontró la sesión solicitada. | Se intenta revocar un `sessionId` inexistente o perteneciente a otro usuario. |
+
+### 3.4 Credenciales BYOK (`shared/exceptions/ai-credential.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `ApiKeyRequiredException` | `api_key_required` | `400` | `false` | Debes proporcionar una API key para este proveedor. | Se intenta configurar o actualizar un proveedor que requiere clave (`openrouter`) sin API key. |
+| `MissingApiKeyException` | `missing_api_key` | `400` | `false` | Debes configurar una API key activa para usar este proveedor. | Un flujo de IA requiere una credencial activa y el usuario no la tiene configurada. |
+
+### 3.5 Proveedores IA (`ai/exceptions/ai-provider.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `InvalidProviderException` | `invalid_provider` | `400` | `false` | El proveedor seleccionado no es válido. | El parámetro `provider` no existe en `MODEL_CATALOG_REGISTRY`. |
+| `InvalidModelForProviderException` | `invalid_model_for_provider` | `400` | `false` | El modelo elegido no pertenece o no está activo para ese proveedor. | `modelKey` no existe o tiene `isActive: false` para el proveedor indicado. |
+
 ---
 
 ## 4. Archivos planificados por entidad o función lógica (se agregarán en cada fase)
@@ -56,12 +86,12 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 - **`crypto.exceptions.ts`** *(activo — ver sección 3.1)*
 
 ### `ai/exceptions/`
-- **`ai-provider.exceptions.ts`:** `InvalidProviderException`, `InvalidModelForProviderException`, `ProviderAuthFailedException`, `InsufficientCreditsException`, `RateLimitedException`, `ProviderErrorException`, `OllamaUnreachableException`.
+- **`ai-provider.exceptions.ts`** *(activo — ver sección 3.5; se ampliará en Fase 3 con `ProviderAuthFailedException`, `InsufficientCreditsException`, `RateLimitedException`, `ProviderErrorException`, `OllamaUnreachableException`)*
 
 ### `shared/exceptions/`
-- **`user.exceptions.ts`:** `InvalidCredentialsException`, `EmailAlreadyExistsException`, `UsernameAlreadyExistsException`.
-- **`session.exceptions.ts`:** `InvalidOrExpiredSessionException`.
-- **`ai-credential.exceptions.ts`:** `MissingApiKeyException`.
+- **`user.exceptions.ts`** *(activo — ver sección 3.2)*
+- **`session.exceptions.ts`** *(activo — ver sección 3.3)*
+- **`ai-credential.exceptions.ts`** *(activo — ver sección 3.4)*
 - **`persona.exceptions.ts`:** `PersonaNotFoundException`.
 - **`tag.exceptions.ts`:** `TagSlugAlreadyExistsException`, `InvalidTagIdsException`.
 - **`character.exceptions.ts`:** `CharacterNotFoundException`, `CharacterPrivateException`, `CharacterArchivedException`.
