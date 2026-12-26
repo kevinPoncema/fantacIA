@@ -1,9 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import type { AiProvider } from '../../ai/catalogs/ai-provider.types';
+import { ChatCharacter } from '../entities/chat-character.entity';
 import { Chat } from '../entities/chat.entity';
-import type { ChatMode, DiceBiasMode } from '../entities/domain.types';
+import type {
+  ChatCharacterRole,
+  ChatMode,
+  DiceBiasMode,
+} from '../entities/domain.types';
+import { Message } from '../entities/message.entity';
 
 export interface FindChatsQuery {
   userId: string;
@@ -21,11 +27,39 @@ export interface UpdateChatSettingsInput {
   diceBiasMode?: DiceBiasMode;
 }
 
+export interface CreateChatParticipantInput {
+  characterId: string;
+  roleInChat: ChatCharacterRole;
+  isActiveInScene: boolean;
+  localNotes: string | null;
+}
+
+export interface CreateChatWithParticipantsInput {
+  userId: string;
+  personaId: string | null;
+  personaSnapshot: string | null;
+  title: string | null;
+  mode: ChatMode;
+  activeProvider: AiProvider;
+  activeModelKey: string;
+  maxOutputTokens: number;
+  diceBiasMode: DiceBiasMode;
+  participants: CreateChatParticipantInput[];
+  welcomeMessageContent: string | null;
+}
+
+export interface CreatedChatBundle {
+  chat: Chat;
+  chatCharacters: ChatCharacter[];
+  initialMessages: Message[];
+}
+
 @Injectable()
 export class ChatRepository {
   constructor(
     @InjectRepository(Chat)
     private readonly ormRepository: Repository<Chat>,
+    private readonly dataSource: DataSource,
   ) {}
 
   findOwnedById(chatId: string, userId: string): Promise<Chat | null> {
@@ -48,7 +82,7 @@ export class ChatRepository {
 
     const trimmedSearch = query.search?.trim();
     if (trimmedSearch) {
-      queryBuilder.andWhere('LOWER(COALESCE(chat.title, \'\')) LIKE :pattern', {
+      queryBuilder.andWhere("LOWER(COALESCE(chat.title, '')) LIKE :pattern", {
         pattern: `%${trimmedSearch.toLowerCase()}%`,
       });
     }
@@ -60,6 +94,72 @@ export class ChatRepository {
       .getManyAndCount();
 
     return { items, total };
+  }
+
+  async createChatWithParticipants(
+    input: CreateChatWithParticipantsInput,
+  ): Promise<CreatedChatBundle> {
+    return this.dataSource.transaction(async (entityManager) => {
+      const chatEntity = entityManager.create(Chat, {
+        userId: input.userId,
+        personaId: input.personaId,
+        personaSnapshot: input.personaSnapshot,
+        title: input.title,
+        mode: input.mode,
+        activeProvider: input.activeProvider,
+        activeModelKey: input.activeModelKey,
+        maxOutputTokens: input.maxOutputTokens,
+        diceBiasMode: input.diceBiasMode,
+        lastActivityAt: new Date(),
+      });
+      const savedChat = await entityManager.save(Chat, chatEntity);
+
+      const participantEntities = input.participants.map((participant) =>
+        entityManager.create(ChatCharacter, {
+          chatId: savedChat.id,
+          characterId: participant.characterId,
+          roleInChat: participant.roleInChat,
+          isActiveInScene: participant.isActiveInScene,
+          localNotes: participant.localNotes,
+        }),
+      );
+      const savedParticipants = await entityManager.save(
+        ChatCharacter,
+        participantEntities,
+      );
+
+      const initialMessages: Message[] = [];
+      if (input.welcomeMessageContent !== null) {
+        const welcomeSpeaker = savedParticipants[0] ?? null;
+        const welcomeEntity = entityManager.create(Message, {
+          chatId: savedChat.id,
+          chatCharacterId: welcomeSpeaker ? welcomeSpeaker.id : null,
+          sequence: 1,
+          senderRole: 'assistant',
+          content: input.welcomeMessageContent,
+          status: 'valid',
+          providerModelId: null,
+          promptTokens: null,
+          completionTokens: null,
+          estimatedCostUsd: null,
+          rpgEvent: null,
+          isSummarized: false,
+        });
+        initialMessages.push(await entityManager.save(Message, welcomeEntity));
+      }
+
+      const loadedParticipants = await entityManager.find(ChatCharacter, {
+        where: { chatId: savedChat.id },
+        relations: { character: true },
+        order: { roleInChat: 'ASC' },
+      });
+
+      return {
+        chat: savedChat,
+        chatCharacters: loadedParticipants,
+        initialMessages,
+      };
+    });
   }
 
   async updateSettings(

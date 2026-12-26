@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import type { MessageStatus } from '../entities/domain.types';
+import { DataSource, EntityManager, In, MoreThanOrEqual, Repository } from 'typeorm';
+import { Chat } from '../entities/chat.entity';
+import type {
+  MessageRpgEvent,
+  MessageSenderRole,
+  MessageStatus,
+} from '../entities/domain.types';
 import { Message } from '../entities/message.entity';
 
 export interface FindMessagesCursorQuery {
@@ -28,11 +33,34 @@ export interface ChatUsageTotalsAggregate {
   totalEstimatedCostUsd: string;
 }
 
+export interface InsertMessageInput {
+  chatId: string;
+  chatCharacterId?: string | null;
+  senderRole: MessageSenderRole;
+  content: string;
+  status: MessageStatus;
+  providerModelId?: string | null;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  estimatedCostUsd?: string | null;
+  rpgEvent?: MessageRpgEvent | null;
+}
+
+export interface AppendContinuedMessageInput {
+  appendedContent: string;
+  status: 'valid' | 'incomplete';
+  providerModelId: string;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  estimatedCostUsd: string | null;
+}
+
 @Injectable()
 export class MessageRepository {
   constructor(
     @InjectRepository(Message)
     private readonly ormRepository: Repository<Message>,
+    private readonly dataSource: DataSource,
   ) {}
 
   async findByCursor(
@@ -73,6 +101,51 @@ export class MessageRepository {
     return { items, hasMore };
   }
 
+  findContextMessages(chatId: string): Promise<Message[]> {
+    return this.ormRepository.find({
+      where: {
+        chatId,
+        status: In(['valid', 'incomplete']),
+      },
+      order: { sequence: 'ASC' },
+    });
+  }
+
+  findLatestNonInvalidatedMessage(chatId: string): Promise<Message | null> {
+    return this.ormRepository.findOne({
+      where: {
+        chatId,
+        status: In(['valid', 'incomplete']),
+      },
+      order: { sequence: 'DESC' },
+    });
+  }
+
+  findLatestValidUserMessage(chatId: string): Promise<Message | null> {
+    return this.ormRepository.findOne({
+      where: {
+        chatId,
+        senderRole: 'user',
+        status: 'valid',
+      },
+      order: { sequence: 'DESC' },
+    });
+  }
+
+  findNonInvalidatedFromSequence(
+    chatId: string,
+    fromSequence: number,
+  ): Promise<Message[]> {
+    return this.ormRepository.find({
+      where: {
+        chatId,
+        sequence: MoreThanOrEqual(fromSequence),
+        status: In(['valid', 'incomplete', 'failed']),
+      },
+      order: { sequence: 'ASC' },
+    });
+  }
+
   findUnsummarizedValidMessages(chatId: string): Promise<Message[]> {
     return this.ormRepository.find({
       where: {
@@ -82,6 +155,86 @@ export class MessageRepository {
       },
       order: { sequence: 'ASC' },
     });
+  }
+
+  async insertNextMessage(input: InsertMessageInput): Promise<Message> {
+    return this.dataSource.transaction(async (entityManager) =>
+      this.insertWithLockedSequence(entityManager, input),
+    );
+  }
+
+  async invalidateMessagesByIds(messageIds: string[]): Promise<void> {
+    if (messageIds.length === 0) {
+      return;
+    }
+    await this.ormRepository.update(
+      { id: In(messageIds) },
+      { status: 'invalidated' },
+    );
+  }
+
+  async invalidateAndReplaceLastUserTurn(
+    chatId: string,
+    displacedMessageIds: string[],
+    newContent: string,
+  ): Promise<Message> {
+    return this.dataSource.transaction(async (entityManager) => {
+      if (displacedMessageIds.length > 0) {
+        await entityManager.update(
+          Message,
+          { id: In(displacedMessageIds) },
+          { status: 'invalidated' },
+        );
+      }
+
+      return this.insertWithLockedSequence(entityManager, {
+        chatId,
+        senderRole: 'user',
+        content: newContent,
+        status: 'valid',
+      });
+    });
+  }
+
+  async appendContinuedMessage(
+    existingMessage: Message,
+    input: AppendContinuedMessageInput,
+  ): Promise<Message> {
+    const mergedContent = `${existingMessage.content}${input.appendedContent}`;
+    const mergedPromptTokens = this.sumNullableIntegers(
+      existingMessage.promptTokens,
+      input.promptTokens,
+    );
+    const mergedCompletionTokens = this.sumNullableIntegers(
+      existingMessage.completionTokens,
+      input.completionTokens,
+    );
+    const mergedCostUsd = this.sumNullableCosts(
+      existingMessage.estimatedCostUsd,
+      input.estimatedCostUsd,
+    );
+
+    await this.ormRepository.update(
+      { id: existingMessage.id },
+      {
+        content: mergedContent,
+        status: input.status,
+        providerModelId: input.providerModelId,
+        promptTokens: mergedPromptTokens,
+        completionTokens: mergedCompletionTokens,
+        estimatedCostUsd: mergedCostUsd,
+      },
+    );
+
+    await this.dataSource.manager.update(
+      Chat,
+      { id: existingMessage.chatId },
+      { lastActivityAt: new Date() },
+    );
+
+    return (await this.ormRepository.findOne({
+      where: { id: existingMessage.id },
+    })) as Message;
   }
 
   async markAsSummarized(messageIds: string[]): Promise<void> {
@@ -147,6 +300,48 @@ export class MessageRepository {
       .getRawMany<UsageByModelAggregate>();
   }
 
+  private async insertWithLockedSequence(
+    entityManager: EntityManager,
+    input: InsertMessageInput,
+  ): Promise<Message> {
+    await entityManager
+      .createQueryBuilder(Chat, 'chat')
+      .setLock('pessimistic_write')
+      .where('chat.id = :chatId', { chatId: input.chatId })
+      .getOne();
+
+    const maxSequenceRow = await entityManager
+      .createQueryBuilder(Message, 'message')
+      .select('COALESCE(MAX(message.sequence), 0)', 'maxSequence')
+      .where('message.chatId = :chatId', { chatId: input.chatId })
+      .getRawOne<{ maxSequence: string }>();
+
+    const nextSequence = Number(maxSequenceRow?.maxSequence ?? '0') + 1;
+    const messageEntity = entityManager.create(Message, {
+      chatId: input.chatId,
+      chatCharacterId: input.chatCharacterId ?? null,
+      sequence: nextSequence,
+      senderRole: input.senderRole,
+      content: input.content,
+      status: input.status,
+      providerModelId: input.providerModelId ?? null,
+      promptTokens: input.promptTokens ?? null,
+      completionTokens: input.completionTokens ?? null,
+      estimatedCostUsd: input.estimatedCostUsd ?? null,
+      rpgEvent: input.rpgEvent ?? null,
+      isSummarized: false,
+    });
+
+    const savedMessage = await entityManager.save(Message, messageEntity);
+    await entityManager.update(
+      Chat,
+      { id: input.chatId },
+      { lastActivityAt: new Date() },
+    );
+
+    return savedMessage;
+  }
+
   private resolveAllowedStatuses(
     includeInvalidated: boolean,
     includeFailed: boolean,
@@ -157,5 +352,25 @@ export class MessageRepository {
       ...(includeInvalidated ? (['invalidated'] as const) : []),
       ...(includeFailed ? (['failed'] as const) : []),
     ];
+  }
+
+  private sumNullableIntegers(
+    firstValue: number | null,
+    secondValue: number | null,
+  ): number | null {
+    if (firstValue === null && secondValue === null) {
+      return null;
+    }
+    return (firstValue ?? 0) + (secondValue ?? 0);
+  }
+
+  private sumNullableCosts(
+    firstCost: string | null,
+    secondCost: string | null,
+  ): string | null {
+    if (firstCost === null && secondCost === null) {
+      return null;
+    }
+    return (Number(firstCost ?? '0') + Number(secondCost ?? '0')).toFixed(8);
   }
 }

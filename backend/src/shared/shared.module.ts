@@ -41,6 +41,7 @@ import { UserRepository } from './repositories/user.repository';
 import { AuthService } from './services/auth.service';
 import { CharacterService } from './services/character.service';
 import { ChatBaseService } from './services/chat-base.service';
+import { ChatGenerationLockService } from './services/chat-generation-lock.service';
 import { LorebookMatcherService } from './services/lorebook-matcher.service';
 import { LorebookService } from './services/lorebook.service';
 import { MediaService } from './services/media.service';
@@ -117,6 +118,7 @@ const SHARED_ENTITIES = [
     StorageService,
     MediaService,
     ChatBaseService,
+    ChatGenerationLockService,
   ],
   exports: [
     AiModule,
@@ -136,6 +138,7 @@ const SHARED_ENTITIES = [
     LorebookMatcherService,
     StorageService,
     ChatBaseService,
+    ChatGenerationLockService,
   ],
 })
 export class SharedModule {}

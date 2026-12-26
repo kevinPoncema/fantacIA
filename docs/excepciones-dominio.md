@@ -130,7 +130,12 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `ChatNotFoundException` | `chat_not_found` | `404` | `false` | No se encontró la conversación solicitada. | No existe el `chatId` o pertenece a otro usuario. |
+| `ChatModeMismatchException` | `chat_mode_mismatch` | `400` | `false` | Esta acción no corresponde al modo de la conversación. | Se invoca un endpoint de `standard_chat` sobre un chat `roleplay_game` (o viceversa). |
 | `InvalidMaxOutputTokensException` | `invalid_max_output_tokens` | `400` | `false` | El límite de tokens de salida debe ser un entero positivo. | `maxOutputTokens` es menor que `1`. |
+| `NotLastUserTurnException` | `not_last_user_turn` | `409` | `false` | Solo es posible editar o regenerar el último turno. | No existe un último turno válido de usuario o respuesta desplazable para editar/regenerar. |
+| `GenerationInProgressException` | `generation_in_progress` | `409` | `true` | Ya hay una respuesta generándose para esta conversación. | Se solicita otro turno SSE mientras el mismo `chatId` mantiene bloqueo activo. |
+| `NoIncompleteMessageException` | `no_incomplete_message` | `409` | `false` | No hay una respuesta incompleta disponible para continuar. | Se llama a `/continue/stream` sin que el último mensaje sea `assistant` con `status = "incomplete"`. |
+| `NoRetryableMessageException` | `no_retryable_message` | `409` | `false` | No hay un último turno del usuario pendiente de respuesta. | Se llama a `/retry/stream` cuando el último mensaje válido no pertenece al usuario. |
 
 ### 3.12 Personajes en chat (`shared/exceptions/chat-character.exceptions.ts`)
 
@@ -158,7 +163,7 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 - **`character.exceptions.ts`** *(activo — ver sección 3.8)*
 - **`lorebook-entry.exceptions.ts`** *(activo — ver sección 3.9)*
 - **`media.exceptions.ts`** *(activo — ver sección 3.10)*
-- **`chat.exceptions.ts`** *(activo — ver sección 3.11; se ampliará en Fase 5 con `ChatModeMismatchException`, `NotLastUserTurnException`, `GenerationInProgressException`)*
+- **`chat.exceptions.ts`** *(activo — ver sección 3.11)*
 - **`chat-character.exceptions.ts`** *(activo — ver sección 3.12)*
 - **`backup.exceptions.ts`:** `UnsupportedSchemaVersionException`, `InvalidBackupPayloadException`.
 
