@@ -23,7 +23,7 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
    - `details` *(opcional)*: lista estructurada de errores por campo (`{ field, reason }`).
 5. **Sanitización:** el mensaje interno (`message`) nunca debe incluir API keys, encabezados `Authorization`, tokens opacos, `encryptedApiKey` ni `passwordHash`.
 6. **Mapeo en frontera HTTP:** únicamente `HttpExceptionFilter` traduce `DomainException` al formato JSON estándar `{ error: { code, message, details?, retryable, requestId } }`.
-7. **Validaciones sin anidamiento:** cuando un método valide varias condiciones o segmente entradas estructuradas, dividir las validaciones en métodos auxiliares `private` con retornos tempranos (*early throws*) en lugar de `if/else` anidados.
+7. **Validaciones y mapeos planos:** cuando un método valide varias condiciones, segmente entradas o mapee errores externos (ej. códigos HTTP de proveedores), dividir la lógica en métodos auxiliares `private` con retornos tempranos (*early throws*) y mapas declarativos (`Map`/`Record`) en lugar de cadenas o `if/else` anidados.
 
 ---
 

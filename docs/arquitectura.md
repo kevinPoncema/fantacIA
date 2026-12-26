@@ -256,6 +256,15 @@ Todo caso de uso compuesto de dos o más pasos se implementa mediante **un méto
 3. `private restorePreviousGameStateIfRoleplay(...)` — en `RoleplayModule`, restaura `GameState` desde `previousTurnSnapshot` dentro de la misma transacción.
 4. `private persistEditedUserMessageOrStream(...)` — inserta el mensaje editado como `valid` o dispara la nueva generación.
 
+### 4.3 Validaciones, parseos y mapeos planos (auxiliares pequeños)
+
+Cuando una función requiera múltiples validaciones, transformaciones de payload o mapeos de error (como en `AesGcmService`, `openai-sse-stream.helper.ts` u `OpenRouterAdapter`), **se debe aplicar descomposición plana**:
+
+1. **Un auxiliar `private` (o función pura de módulo) por verificación lógica:** evita `if/else` y bucles anidados; usa retornos tempranos (*early returns* / *early throws*).
+2. **Mapas declarativos en lugar de cadenas de `if`:** emplea `Map` o `Record` para traducir códigos HTTP, proveedores o estrategias a fábricas de excepciones de dominio.
+3. **Construcción declarativa de objetos:** prefiere *object spreads* condicionales para cabeceras y payloads opcionales en lugar de mutar objetos en múltiples `if`.
+4. **Reutilización sin duplicar lógica:** extrae formateos o validaciones puras compartidas (p. ej. `formatCostUsd`) a un helper común del módulo.
+
 ---
 
 ## 5. Diseño de `AiModule`: Patrón Adapter y Diccionarios de Modelos
@@ -424,3 +433,4 @@ Antes de dar por terminada cualquier funcionalidad o revisión de código, verif
 5. Ninguna API key, cabecera `Authorization`, `tokenHash` ni `passwordHash` aparece en respuestas JSON, JWT, logs ni exportaciones.
 6. Todo identificador en código y respuesta JSON está en inglés; toda etiqueta, estado SSE mostrado y mensaje de error al usuario está en español.
 7. Los errores de dominio usan subclases de `DomainException` organizadas en un archivo por entidad o función lógica (`<entidad-o-funcion>.exceptions.ts`, sin `domain` en el nombre), registradas en `docs/excepciones-dominio.md` (sin `new Error(...)` genérico en servicios ni adaptadores).
+8. Las funciones con múltiples validaciones, parseos o mapeos se dividen en auxiliares pequeños y planos (sin `if/else` ni bucles anidados).

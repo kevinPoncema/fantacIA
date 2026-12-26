@@ -133,13 +133,14 @@ En cualquier servicio donde una operación involucre **dos o más pasos lógicos
 - **Tipado estricto:** evita `any`; usa tipos explícitos, DTOs validados (`class-validator`) y retornos claros en métodos públicos.
 - **Comentarios:** no comentes lo evidente que ya expresan los nombres semánticos; comenta únicamente el *porqué* (invariantes, decisiones de seguridad, compensaciones técnicas).
 - **Manejo de errores y excepciones de dominio:** no silencies excepciones (`catch` vacíos). **Prohibido** lanzar `new Error(...)` genérico o excepciones HTTP de NestJS dentro de servicios, helpers o adaptadores: crea y usa **excepciones de dominio personalizadas** que extiendan `DomainException` (`backend/src/common/exceptions/domain.exception.ts`). **Organízalas en un archivo por entidad o función lógica** dentro del `exceptions/` del módulo correspondiente (o `common/exceptions/` si es transversal), con nombre semántico `<entidad-o-funcion>.exceptions.ts` sin incluir `domain` en el nombre (ej.: `crypto.exceptions.ts`, `session.exceptions.ts`, `character.exceptions.ts`, `dice-roll.exceptions.ts`). Regístralas y mantén actualizado `docs/excepciones-dominio.md`, y deja que `HttpExceptionFilter` las mapee al contrato JSON de `docs/diseño-api.md`. Sanitiza siempre errores de terceros.
-- **Validaciones planas:** evita `if/else` anidados en funciones de validación o parseo; extrae métodos auxiliares `private` con retornos tempranos (*early throws*) y una sola responsabilidad.
+- **Validaciones, parseos y mapeos planos:** cuando una función acumule varias validaciones, pasos de parseo o mapeo, **no** uses `if/else` ni bucles anidados; divídela en **métodos auxiliares `private`** (o funciones puras privadas en helpers) pequeños, con una sola responsabilidad y retornos tempranos (*early throws* / *early returns*). Prefiere **mapas declarativos** (`Map`/`Record`) frente a cadenas largas de `if` (ej.: mapeo de errores HTTP en adaptadores) y *object spreads* condicionales frente a mutaciones dispersas. Si dos archivos comparten un mismo formateo o validación pura (ej.: `formatCostUsd`), extráelo a un helper común.
 - **Verificación antes de finalizar:** comprueba que el cambio cumpla:
   1. Alineación con los seis archivos de `docs/` y fronteras entre módulos.
   2. Idioma inglés en código/JSON/rutas y español en textos visibles de UI/errores.
   3. Nombres semánticos consistentes y sin abreviaturas crípticas.
   4. Separación estricta `Controller -> Service -> Repository` (donde aplique) y ausencia de TypeORM fuera de `repositories/`.
   5. Flujos compuestos implementados con orquestador público y auxiliares `private`.
-  6. Excepciones de dominio personalizadas que extiendan `DomainException` y estén documentadas en `docs/excepciones-dominio.md`.
-  7. Ausencia de fugas de API keys, cabeceras `Authorization`, tokens de sesión o `passwordHash` en respuestas, JWT, logs y exportaciones.
-  8. Compilación de tipos y pruebas relevantes en verde (o indicar con claridad si no pudieron ejecutarse).
+  6. Validaciones, parseos y mapeos divididos en auxiliares pequeños y planos (sin `if/else` ni bucles anidados).
+  7. Excepciones de dominio personalizadas que extiendan `DomainException` y estén documentadas en `docs/excepciones-dominio.md`.
+  8. Ausencia de fugas de API keys, cabeceras `Authorization`, tokens de sesión o `passwordHash` en respuestas, JWT, logs y exportaciones.
+  9. Compilación de tipos y pruebas relevantes en verde (o indicar con claridad si no pudieron ejecutarse).
