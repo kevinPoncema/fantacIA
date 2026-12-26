@@ -55,4 +55,13 @@ export const OPENROUTER_MODELS_CATALOG: Readonly<Record<string, AiModelCatalogEn
     contextWindowTokens: 8_000,
     isActive: true,
   },
+  'image-gen-default': {
+    modelKey: 'image-gen-default',
+    displayName: 'Flux 2 Pro (Imagen)',
+    providerModelId: 'black-forest-labs/flux.2-pro',
+    requiresApiKey: true,
+    supportsStructuredJson: false,
+    contextWindowTokens: 4_096,
+    isActive: true,
+  },
 };

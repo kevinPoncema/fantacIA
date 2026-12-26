@@ -11,6 +11,8 @@ import {
 import type {
   AiCompletionRequest,
   AiCompletionResult,
+  AiGeneratedImageResult,
+  AiImageGenerationRequest,
   AiProviderAdapter,
   AiStreamChunk,
   AiUsageMetrics,
@@ -22,7 +24,9 @@ import {
 
 const OPENROUTER_COMPLETIONS_URL =
   'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_IMAGES_URL = 'https://openrouter.ai/api/v1/images';
 const OPENROUTER_TIMEOUT_MS = 60_000;
+const OPENROUTER_IMAGE_TIMEOUT_MS = 90_000;
 
 const HTTP_ERROR_FACTORIES: ReadonlyMap<number, () => DomainException> =
   new Map([
@@ -45,6 +49,17 @@ interface OpenRouterCompletionResponse {
   usage?: {
     prompt_tokens?: number;
     completion_tokens?: number;
+    cost?: number | string;
+  } | null;
+}
+
+interface OpenRouterImageResponse {
+  model?: string;
+  data?: Array<{
+    b64_json?: string;
+    mime_type?: string;
+  }>;
+  usage?: {
     cost?: number | string;
   } | null;
 }
@@ -81,16 +96,46 @@ export class OpenRouterAdapter implements AiProviderAdapter {
     return this.mapCompletionResult(parsedResponse, request.providerModelId);
   }
 
+  async generateImage(
+    request: AiImageGenerationRequest,
+  ): Promise<AiGeneratedImageResult> {
+    const decryptedApiKey = this.assertDecryptedApiKey(request.decryptedApiKey);
+    const requestSignal = this.buildRequestSignal(
+      request.abortSignal,
+      OPENROUTER_IMAGE_TIMEOUT_MS,
+    );
+    const requestHeaders = this.buildHeaders(decryptedApiKey);
+    const requestBody = this.buildImageRequestBody(request);
+
+    const response = await this.executeHttpRequest(
+      OPENROUTER_IMAGES_URL,
+      requestHeaders,
+      requestBody,
+      requestSignal,
+    );
+
+    if (!response.ok) {
+      this.throwMappedHttpError(response.status);
+    }
+
+    const parsedResponse = (await response.json()) as OpenRouterImageResponse;
+    return this.mapGeneratedImageResult(parsedResponse, request.providerModelId);
+  }
+
   private async sendChatRequest(
     request: AiCompletionRequest,
     shouldStream: boolean,
   ): Promise<Response> {
     const decryptedApiKey = this.assertDecryptedApiKey(request.decryptedApiKey);
-    const requestSignal = this.buildRequestSignal(request.abortSignal);
+    const requestSignal = this.buildRequestSignal(
+      request.abortSignal,
+      OPENROUTER_TIMEOUT_MS,
+    );
     const requestHeaders = this.buildHeaders(decryptedApiKey);
     const requestBody = this.buildRequestBody(request, shouldStream);
 
     const response = await this.executeHttpRequest(
+      OPENROUTER_COMPLETIONS_URL,
       requestHeaders,
       requestBody,
       requestSignal,
@@ -112,12 +157,13 @@ export class OpenRouterAdapter implements AiProviderAdapter {
   }
 
   private async executeHttpRequest(
+    targetUrl: string,
     requestHeaders: Record<string, string>,
     requestBody: Record<string, unknown>,
     requestSignal: AbortSignal,
   ): Promise<Response> {
     try {
-      return await fetch(OPENROUTER_COMPLETIONS_URL, {
+      return await fetch(targetUrl, {
         method: 'POST',
         headers: requestHeaders,
         body: JSON.stringify(requestBody),
@@ -157,8 +203,24 @@ export class OpenRouterAdapter implements AiProviderAdapter {
     };
   }
 
-  private buildRequestSignal(callerAbortSignal?: AbortSignal): AbortSignal {
-    const timeoutSignal = AbortSignal.timeout(OPENROUTER_TIMEOUT_MS);
+  private buildImageRequestBody(
+    request: AiImageGenerationRequest,
+  ): Record<string, unknown> {
+    return {
+      model: request.providerModelId,
+      prompt: request.prompt,
+      response_format: 'b64_json',
+      ...(request.referenceImageBase64
+        ? { input_references: [request.referenceImageBase64] }
+        : {}),
+    };
+  }
+
+  private buildRequestSignal(
+    callerAbortSignal: AbortSignal | undefined,
+    timeoutMs: number,
+  ): AbortSignal {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
     if (!callerAbortSignal) {
       return timeoutSignal;
     }
@@ -196,6 +258,51 @@ export class OpenRouterAdapter implements AiProviderAdapter {
           ? rawUsage.completion_tokens
           : null,
       estimatedCostUsd: formatCostUsd(rawUsage?.cost),
+    };
+  }
+
+  private mapGeneratedImageResult(
+    parsedResponse: OpenRouterImageResponse,
+    defaultProviderModelId: string,
+  ): AiGeneratedImageResult {
+    const primaryImage = parsedResponse.data?.[0];
+    const encodedImage = primaryImage?.b64_json?.trim() ?? '';
+    if (encodedImage.length === 0) {
+      throw new ProviderErrorException(
+        'OpenRouter image response did not include base64 image data',
+      );
+    }
+
+    const decodedImage = this.decodeImagePayload(
+      encodedImage,
+      primaryImage?.mime_type,
+    );
+
+    return {
+      imageBytes: decodedImage.imageBytes,
+      mimeType: decodedImage.mimeType,
+      providerModelId: parsedResponse.model ?? defaultProviderModelId,
+      estimatedCostUsd: formatCostUsd(parsedResponse.usage?.cost),
+    };
+  }
+
+  private decodeImagePayload(
+    encodedImage: string,
+    declaredMimeType: string | undefined,
+  ): { imageBytes: Buffer; mimeType: string } {
+    const dataUrlMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(
+      encodedImage,
+    );
+    if (dataUrlMatch) {
+      return {
+        mimeType: dataUrlMatch[1],
+        imageBytes: Buffer.from(dataUrlMatch[2], 'base64'),
+      };
+    }
+
+    return {
+      mimeType: declaredMimeType ?? 'image/png',
+      imageBytes: Buffer.from(encodedImage, 'base64'),
     };
   }
 

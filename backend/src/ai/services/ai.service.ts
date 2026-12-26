@@ -3,7 +3,9 @@ import { AiAdapterFactory } from '../adapters/ai-adapter.factory';
 import type {
   AiCompletionRequest,
   AiCompletionResult,
+  AiGeneratedImageResult,
   AiHealthStatus,
+  AiImageGenerationRequest,
   AiStreamChunk,
 } from '../adapters/ai-provider.interface';
 import type {
@@ -18,6 +20,7 @@ import {
   InvalidModelForProviderException,
   InvalidProviderException,
   ProviderApiKeyMissingException,
+  ProviderErrorException,
 } from '../exceptions/ai-provider.exceptions';
 
 const SUPPORTED_PROVIDERS: readonly AiProvider[] = ['openrouter', 'ollama'];
@@ -130,6 +133,23 @@ export class AiService {
 
     const adapter = this.adapterFactory.getAdapter(providerDefinition.provider);
     return adapter.completeText(request);
+  }
+
+  async generateImage(
+    rawProvider: string,
+    request: AiImageGenerationRequest,
+  ): Promise<AiGeneratedImageResult> {
+    const providerDefinition = this.resolveProviderDefinition(rawProvider);
+    this.assertApiKeyIfRequired(providerDefinition, request.decryptedApiKey);
+
+    const adapter = this.adapterFactory.getAdapter(providerDefinition.provider);
+    if (!adapter.generateImage) {
+      throw new ProviderErrorException(
+        `Provider ${providerDefinition.provider} does not support image generation`,
+      );
+    }
+
+    return adapter.generateImage(request);
   }
 
   private resolveProviderDefinition(rawProvider: string): AiProviderDefinition {
