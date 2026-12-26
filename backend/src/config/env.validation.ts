@@ -34,6 +34,11 @@ const VALID_NODE_ENVIRONMENTS: readonly NodeEnvironment[] = [
   'test',
 ];
 
+const CANONICAL_BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+const POSITIVE_DURATION_REGEX = /^[1-9]\d*[smhd]$/;
+const PRODUCTION_MIN_SECRET_LENGTH = 32;
+const PRODUCTION_MIN_DB_PASSWORD_LENGTH = 16;
+
 function readRequiredString(
   rawEnvironment: Record<string, unknown>,
   variableName: string,
@@ -66,7 +71,9 @@ function readBoolean(
     if (defaultValue !== undefined) {
       return defaultValue;
     }
-    throw new Error(`Missing required boolean environment variable: ${variableName}`);
+    throw new Error(
+      `Missing required boolean environment variable: ${variableName}`,
+    );
   }
   if (rawValue === true || rawValue === 'true') {
     return true;
@@ -89,7 +96,9 @@ function readPositiveInteger(
     if (defaultValue !== undefined) {
       return defaultValue;
     }
-    throw new Error(`Missing required numeric environment variable: ${variableName}`);
+    throw new Error(
+      `Missing required numeric environment variable: ${variableName}`,
+    );
   }
   const parsedNumber = Number(rawValue);
   if (!Number.isInteger(parsedNumber) || parsedNumber <= 0) {
@@ -101,10 +110,25 @@ function readPositiveInteger(
 }
 
 function validateMasterKey(encodedMasterKey: string): void {
+  const isCanonicalBase64 =
+    encodedMasterKey.length % 4 === 0 &&
+    CANONICAL_BASE64_REGEX.test(encodedMasterKey);
   const decodedBytes = Buffer.from(encodedMasterKey, 'base64');
-  if (decodedBytes.length !== 32) {
+  if (
+    !isCanonicalBase64 ||
+    decodedBytes.length !== 32 ||
+    decodedBytes.toString('base64') !== encodedMasterKey
+  ) {
     throw new Error(
-      'APP_MASTER_KEY must decode from base64 to exactly 32 bytes (256 bits) for AES-256-GCM',
+      'APP_MASTER_KEY must be canonical base64 decoding to exactly 32 bytes (256 bits) for AES-256-GCM',
+    );
+  }
+}
+
+function validateJwtAccessTtl(rawDuration: string): void {
+  if (!POSITIVE_DURATION_REGEX.test(rawDuration)) {
+    throw new Error(
+      'JWT_ACCESS_TTL must match positive duration format (e.g. 15m, 900s, 1h)',
     );
   }
 }
@@ -128,18 +152,83 @@ function validateDistinctSecrets(
   }
 }
 
+function assertProductionSecretStrength(
+  variableName: string,
+  secretValue: string,
+  minLength: number,
+): void {
+  if (secretValue.toUpperCase().startsWith('CHANGE_ME')) {
+    throw new Error(
+      `Insecure placeholder secret detected for ${variableName} in production`,
+    );
+  }
+  if (secretValue.length < minLength) {
+    throw new Error(
+      `${variableName} must be at least ${minLength} characters in production`,
+    );
+  }
+}
+
+function validateProductionSecrets(
+  nodeEnv: NodeEnvironment,
+  secrets: {
+    jwtAccessSecret: string;
+    jwtRefreshSecret: string;
+    diceRollSigningSecret: string;
+    postgresPassword: string;
+  },
+): void {
+  if (nodeEnv !== 'production') {
+    return;
+  }
+
+  assertProductionSecretStrength(
+    'JWT_ACCESS_SECRET',
+    secrets.jwtAccessSecret,
+    PRODUCTION_MIN_SECRET_LENGTH,
+  );
+  assertProductionSecretStrength(
+    'JWT_REFRESH_SECRET',
+    secrets.jwtRefreshSecret,
+    PRODUCTION_MIN_SECRET_LENGTH,
+  );
+  assertProductionSecretStrength(
+    'DICE_ROLL_SIGNING_SECRET',
+    secrets.diceRollSigningSecret,
+    PRODUCTION_MIN_SECRET_LENGTH,
+  );
+  assertProductionSecretStrength(
+    'POSTGRES_PASSWORD',
+    secrets.postgresPassword,
+    PRODUCTION_MIN_DB_PASSWORD_LENGTH,
+  );
+}
+
 export function validateEnvironment(
   rawEnvironment: Record<string, unknown>,
 ): ValidatedEnvironment {
-  const rawNodeEnv = readOptionalString(rawEnvironment, 'NODE_ENV') ?? 'development';
+  const rawNodeEnv =
+    readOptionalString(rawEnvironment, 'NODE_ENV') ?? 'development';
   if (!VALID_NODE_ENVIRONMENTS.includes(rawNodeEnv as NodeEnvironment)) {
     throw new Error(
       `Invalid NODE_ENV: expected one of ${VALID_NODE_ENVIRONMENTS.join(', ')}`,
     );
   }
+  const nodeEnv = rawNodeEnv as NodeEnvironment;
 
-  const jwtAccessSecret = readRequiredString(rawEnvironment, 'JWT_ACCESS_SECRET');
-  const jwtRefreshSecret = readRequiredString(rawEnvironment, 'JWT_REFRESH_SECRET');
+  const postgresPassword = readRequiredString(
+    rawEnvironment,
+    'POSTGRES_PASSWORD',
+  );
+  const jwtAccessSecret = readRequiredString(
+    rawEnvironment,
+    'JWT_ACCESS_SECRET',
+  );
+  const jwtAccessTtl = readRequiredString(rawEnvironment, 'JWT_ACCESS_TTL');
+  const jwtRefreshSecret = readRequiredString(
+    rawEnvironment,
+    'JWT_REFRESH_SECRET',
+  );
   const masterKey = readRequiredString(rawEnvironment, 'APP_MASTER_KEY');
   const diceRollSigningSecret = readRequiredString(
     rawEnvironment,
@@ -147,12 +236,19 @@ export function validateEnvironment(
   );
 
   validateMasterKey(masterKey);
+  validateJwtAccessTtl(jwtAccessTtl);
   validateDistinctSecrets(
     masterKey,
     jwtAccessSecret,
     jwtRefreshSecret,
     diceRollSigningSecret,
   );
+  validateProductionSecrets(nodeEnv, {
+    jwtAccessSecret,
+    jwtRefreshSecret,
+    diceRollSigningSecret,
+    postgresPassword,
+  });
 
   const isS3Enabled = readBoolean(rawEnvironment, 'S3_ENABLED');
   const s3Endpoint = isS3Enabled
@@ -170,26 +266,37 @@ export function validateEnvironment(
   const s3SecretKey = isS3Enabled
     ? readRequiredString(rawEnvironment, 'S3_SECRET_KEY')
     : readOptionalString(rawEnvironment, 'S3_SECRET_KEY');
-  const isS3ForcePathStyle = readBoolean(rawEnvironment, 'S3_FORCE_PATH_STYLE', true);
+  const isS3ForcePathStyle = readBoolean(
+    rawEnvironment,
+    'S3_FORCE_PATH_STYLE',
+    true,
+  );
 
   return {
-    NODE_ENV: rawNodeEnv as NodeEnvironment,
+    NODE_ENV: nodeEnv,
     PORT: readPositiveInteger(rawEnvironment, 'PORT', 3000),
     POSTGRES_USER: readRequiredString(rawEnvironment, 'POSTGRES_USER'),
-    POSTGRES_PASSWORD: readRequiredString(rawEnvironment, 'POSTGRES_PASSWORD'),
+    POSTGRES_PASSWORD: postgresPassword,
     POSTGRES_DB: readRequiredString(rawEnvironment, 'POSTGRES_DB'),
     DB_HOST: readRequiredString(rawEnvironment, 'DB_HOST'),
     DB_PORT: readPositiveInteger(rawEnvironment, 'DB_PORT', 5432),
     DB_SYNC: readBoolean(rawEnvironment, 'DB_SYNC', false),
     JWT_ACCESS_SECRET: jwtAccessSecret,
-    JWT_ACCESS_TTL: readRequiredString(rawEnvironment, 'JWT_ACCESS_TTL'),
+    JWT_ACCESS_TTL: jwtAccessTtl,
     JWT_REFRESH_SECRET: jwtRefreshSecret,
-    JWT_REFRESH_TTL_DAYS: readPositiveInteger(rawEnvironment, 'JWT_REFRESH_TTL_DAYS', 7),
+    JWT_REFRESH_TTL_DAYS: readPositiveInteger(
+      rawEnvironment,
+      'JWT_REFRESH_TTL_DAYS',
+      7,
+    ),
     APP_MASTER_KEY: masterKey,
     DICE_ROLL_SIGNING_SECRET: diceRollSigningSecret,
     OLLAMA_BASE_URL: readOptionalString(rawEnvironment, 'OLLAMA_BASE_URL'),
     OPENROUTER_APP_URL: readOptionalString(rawEnvironment, 'OPENROUTER_APP_URL'),
-    OPENROUTER_APP_NAME: readOptionalString(rawEnvironment, 'OPENROUTER_APP_NAME'),
+    OPENROUTER_APP_NAME: readOptionalString(
+      rawEnvironment,
+      'OPENROUTER_APP_NAME',
+    ),
     S3_ENABLED: isS3Enabled,
     S3_ENDPOINT: s3Endpoint,
     S3_REGION: s3Region,
@@ -197,6 +304,10 @@ export function validateEnvironment(
     S3_ACCESS_KEY: s3AccessKey,
     S3_SECRET_KEY: s3SecretKey,
     S3_FORCE_PATH_STYLE: isS3ForcePathStyle,
-    MEDIA_MAX_UPLOAD_MB: readPositiveInteger(rawEnvironment, 'MEDIA_MAX_UPLOAD_MB', 5),
+    MEDIA_MAX_UPLOAD_MB: readPositiveInteger(
+      rawEnvironment,
+      'MEDIA_MAX_UPLOAD_MB',
+      5,
+    ),
   };
 }
