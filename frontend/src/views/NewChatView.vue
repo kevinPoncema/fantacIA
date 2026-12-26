@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { characterChatApi, roleplayApi } from '@/api/chats.api';
 import { ApiClientError } from '@/api/http-client';
 import CharacterAvatar from '@/components/CharacterAvatar.vue';
+import ModelPicker from '@/components/ModelPicker.vue';
 import { getDiceBiasLabel } from '@/composables/useFormatters';
+import { isChatModelEntry } from '@/composables/useModelMetadata';
 import { useCatalogStore, useSettingsStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
 import { useCharactersStore, usePersonasStore } from '@/stores/world.store';
@@ -40,15 +42,6 @@ const initialAttributes = ref<GameAttribute[]>([
   { key: 'wits', name: 'Ingenio', description: 'Astucia y percepción', currentValue: 2, maxValue: null },
 ]);
 const isCreating = ref(false);
-
-const availableModels = computed(() => catalogStore.getActiveModels(activeProvider.value));
-
-watch(activeProvider, () => {
-  const models = availableModels.value;
-  if (models.length > 0) {
-    activeModelKey.value = models[0]!.modelKey;
-  }
-});
 
 function toggleCharacter(characterId: string): void {
   const index = selectedCharacterIds.value.indexOf(characterId);
@@ -126,7 +119,7 @@ onMounted(async () => {
   ]);
 
   const preferred = settingsStore.findCredential('openrouter')?.preferredModelKey;
-  const openrouterModels = catalogStore.getActiveModels('openrouter');
+  const openrouterModels = catalogStore.getActiveModels('openrouter').filter(isChatModelEntry);
   if (preferred && openrouterModels.some((model) => model.modelKey === preferred)) {
     activeModelKey.value = preferred;
   } else if (openrouterModels.length > 0) {
@@ -214,30 +207,14 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label class="block text-label-md text-on-surface-variant mb-1">Proveedor IA</label>
-            <select
-              v-model="activeProvider"
-              class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-body-sm text-on-surface"
-            >
-              <option v-for="provider in catalogStore.providers" :key="provider.provider" :value="provider.provider">
-                {{ provider.displayName }}
-              </option>
-            </select>
-          </div>
-
-          <div class="sm:col-span-2">
-            <label class="block text-label-md text-on-surface-variant mb-1">Modelo inicial</label>
-            <select
-              v-model="activeModelKey"
-              class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-body-sm text-on-surface"
-            >
-              <option v-for="model in availableModels" :key="model.modelKey" :value="model.modelKey">
-                {{ model.displayName }} ({{ Math.round(model.contextWindowTokens / 1000) }}K)
-              </option>
-            </select>
-          </div>
+        <div class="pt-1 border-t border-outline-variant/60">
+          <label class="block text-label-md text-on-surface-variant mb-2.5">
+            Proveedor y modelo de IA
+          </label>
+          <ModelPicker
+            v-model:provider="activeProvider"
+            v-model:model-key="activeModelKey"
+          />
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">

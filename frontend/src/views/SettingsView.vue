@@ -2,6 +2,10 @@
 import { computed, onMounted, ref } from 'vue';
 import { ApiClientError } from '@/api/http-client';
 import { backupApi } from '@/api/media-backup.api';
+import {
+  enrichModelsForProvider,
+  sortEnrichedModels,
+} from '@/composables/useModelMetadata';
 import { useAuthStore } from '@/stores/auth.store';
 import { useCatalogStore, useSettingsStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
@@ -27,8 +31,24 @@ const isImporting = ref(false);
 
 const openrouterCred = computed(() => settingsStore.findCredential('openrouter'));
 const ollamaCred = computed(() => settingsStore.findCredential('ollama'));
-const openrouterModels = computed(() => catalogStore.getActiveModels('openrouter'));
-const ollamaModels = computed(() => catalogStore.getActiveModels('ollama'));
+const openrouterEnrichedModels = computed(() =>
+  enrichModelsForProvider('openrouter', catalogStore.getActiveModels('openrouter')),
+);
+const openrouterFreeModels = computed(() =>
+  sortEnrichedModels(
+    openrouterEnrichedModels.value.filter((model) => model.guidance.isFree),
+    'intelligence',
+  ),
+);
+const openrouterPaidModels = computed(() =>
+  sortEnrichedModels(
+    openrouterEnrichedModels.value.filter((model) => !model.guidance.isFree),
+    'intelligence',
+  ),
+);
+const ollamaModels = computed(() =>
+  enrichModelsForProvider('ollama', catalogStore.getActiveModels('ollama')),
+);
 
 async function handleSaveProfile(): Promise<void> {
   const trimmedUsername = profileUsername.value.trim();
@@ -264,9 +284,16 @@ onMounted(async () => {
             v-model="openrouterPreferredModel"
             class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
           >
-            <option v-for="model in openrouterModels" :key="model.modelKey" :value="model.modelKey">
-              {{ model.displayName }}
-            </option>
+            <optgroup v-if="openrouterFreeModels.length > 0" label="Gratis (:free)">
+              <option v-for="model in openrouterFreeModels" :key="model.modelKey" :value="model.modelKey">
+                {{ model.displayName }} · {{ model.guidance.intelligenceLabel }} · $0
+              </option>
+            </optgroup>
+            <optgroup v-if="openrouterPaidModels.length > 0" label="De pago (por inteligencia)">
+              <option v-for="model in openrouterPaidModels" :key="model.modelKey" :value="model.modelKey">
+                {{ model.displayName }} · {{ model.guidance.intelligenceLabel }} · {{ model.formattedPriceLabel }}
+              </option>
+            </optgroup>
           </select>
         </div>
       </div>
