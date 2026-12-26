@@ -1,0 +1,33 @@
+export function createByteReadableStream(
+  chunks: Uint8Array[],
+): ReadableStream<Uint8Array> {
+  let cursor = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (cursor < chunks.length) {
+        controller.enqueue(chunks[cursor]);
+        cursor += 1;
+        return;
+      }
+      controller.close();
+    },
+  });
+}
+
+export function encodeSseLines(lines: string[]): Uint8Array[] {
+  const encoder = new TextEncoder();
+  return lines.map((line) => encoder.encode(line));
+}
+
+export const VALID_PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+  0x49, 0x48, 0x44, 0x52,
+]);
+
+export const VALID_JPEG_BYTES = Buffer.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46,
+]);
+
+export const VALID_WEBP_BYTES = Buffer.from([
+  0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+]);
