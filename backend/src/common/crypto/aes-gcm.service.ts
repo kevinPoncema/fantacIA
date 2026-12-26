@@ -4,6 +4,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   randomBytes,
 } from 'node:crypto';
 import {
@@ -129,6 +130,16 @@ export class AesGcmService {
     }
 
     return createHash('sha256').update(rawToken, 'utf8').digest('hex');
+  }
+
+  hashOpaqueTokenWithSecret(rawToken: string, hmacSecret: string): string {
+    if (rawToken.length === 0) {
+      throw new EmptyTokenHashException();
+    }
+
+    return createHmac('sha256', hmacSecret)
+      .update(rawToken, 'utf8')
+      .digest('hex');
   }
 
   private parseEncryptedPayload(encryptedPayload: string): ParsedEncryptedPayload {

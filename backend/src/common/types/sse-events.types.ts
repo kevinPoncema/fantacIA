@@ -41,11 +41,57 @@ export interface SseDoneEvent {
   };
 }
 
+export interface SseGameStatePayload {
+  chatId: string;
+  location: string | null;
+  currentObjective: string | null;
+  attributes: Array<{
+    key: string;
+    name: string;
+    description?: string | null;
+    currentValue: number;
+    maxValue?: number | null;
+  }>;
+  inventory: Array<{
+    name: string;
+    quantity: number;
+    description?: string | null;
+    numericProps?: Record<string, number>;
+  }>;
+  npcNotes: Array<{
+    name: string;
+    note: string;
+  }>;
+  activeStatuses: string[];
+  canRevertLastTurn: boolean;
+  updatedAt: string;
+}
+
+export interface SseRpgEventPayload {
+  diceRoll?: {
+    sides: number;
+    rawRolls: number[];
+    chosenRoll: number;
+    modifier: number;
+    total: number;
+    difficulty?: number | null;
+    biasMode: 'fair' | 'favorable' | 'epic';
+    outcome: 'success' | 'partial_success' | 'failure';
+    reason?: string | null;
+  } | null;
+  stateChanges?: Array<{
+    target: 'attribute' | 'inventory' | 'location' | 'objective' | 'status' | 'npc';
+    key?: string;
+    delta?: number;
+    summary?: string;
+  }>;
+}
+
 export interface SseGameStateUpdatedEvent {
   event: 'game_state_updated';
   payload: {
-    gameState: Record<string, unknown>;
-    rpgEvent: Record<string, unknown> | null;
+    gameState: SseGameStatePayload;
+    rpgEvent: SseRpgEventPayload | null;
   };
 }
 

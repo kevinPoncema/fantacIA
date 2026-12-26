@@ -6,12 +6,12 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import {
   DomainErrorDetail,
   DomainException,
 } from '../exceptions/domain.exception';
+import { resolveOrGenerateRequestId } from '../middleware/request-id.middleware';
 
 interface ErrorResponseBody {
   error: {
@@ -23,6 +23,31 @@ interface ErrorResponseBody {
   };
 }
 
+const DEFAULT_CODE_BY_STATUS: ReadonlyMap<number, string> = new Map([
+  [HttpStatus.BAD_REQUEST, 'validation_error'],
+  [HttpStatus.UNAUTHORIZED, 'invalid_or_expired_session'],
+  [HttpStatus.FORBIDDEN, 'forbidden'],
+  [HttpStatus.NOT_FOUND, 'resource_not_found'],
+  [HttpStatus.CONFLICT, 'conflict'],
+  [HttpStatus.PAYLOAD_TOO_LARGE, 'file_too_large'],
+  [HttpStatus.UNSUPPORTED_MEDIA_TYPE, 'unsupported_media_type'],
+  [HttpStatus.TOO_MANY_REQUESTS, 'rate_limited'],
+]);
+
+const DEFAULT_SPANISH_MESSAGE_BY_STATUS: ReadonlyMap<number, string> = new Map([
+  [HttpStatus.BAD_REQUEST, 'Los datos enviados no son válidos.'],
+  [HttpStatus.UNAUTHORIZED, 'Tu sesión expiró. Vuelve a iniciar sesión.'],
+  [HttpStatus.FORBIDDEN, 'No tienes permiso para realizar esta acción.'],
+  [HttpStatus.NOT_FOUND, 'No se encontró el recurso solicitado.'],
+  [HttpStatus.CONFLICT, 'La solicitud entra en conflicto con el estado actual.'],
+  [HttpStatus.PAYLOAD_TOO_LARGE, 'El archivo supera el tamaño máximo permitido.'],
+  [HttpStatus.UNSUPPORTED_MEDIA_TYPE, 'Formato de archivo no soportado.'],
+  [
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Demasiadas solicitudes. Intenta de nuevo en unos segundos.',
+  ],
+]);
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -32,21 +57,25 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = httpContext.getRequest<Request>();
     const response = httpContext.getResponse<Response>();
 
-    const existingRequestId = request.headers['x-request-id'];
-    const requestId =
-      typeof existingRequestId === 'string' && existingRequestId.trim().length > 0
-        ? existingRequestId.trim()
-        : `req_${randomUUID().slice(0, 12)}`;
-
+    const requestId = resolveOrGenerateRequestId(request);
     const statusCode = this.resolveStatusCode(exception);
-    const payload = this.buildErrorPayload(exception, statusCode, requestId);
 
     if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
       const errorMessage =
         exception instanceof Error ? exception.message : 'Unexpected error';
-      this.logger.error(`[${requestId}] ${request.method} ${request.url}: ${errorMessage}`);
+      this.logger.error(
+        `[${requestId}] ${request.method} ${request.url}: ${errorMessage}`,
+      );
     }
 
+    if (response.headersSent) {
+      if (!response.writableEnded) {
+        response.end();
+      }
+      return;
+    }
+
+    const payload = this.buildErrorPayload(exception, statusCode, requestId);
     response.setHeader('X-Request-Id', requestId);
     response.status(statusCode).json(payload);
   }
@@ -54,6 +83,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private resolveStatusCode(exception: unknown): number {
     if (exception instanceof DomainException) {
       return exception.httpStatus;
+    }
+    if (this.isMulterFileSizeError(exception)) {
+      return HttpStatus.PAYLOAD_TOO_LARGE;
     }
     if (exception instanceof HttpException) {
       return exception.getStatus();
@@ -78,39 +110,24 @@ export class HttpExceptionFilter implements ExceptionFilter {
       };
     }
 
+    if (this.isMulterFileSizeError(exception)) {
+      return {
+        error: {
+          code: 'file_too_large',
+          message: this.resolveDefaultSpanishMessage(HttpStatus.PAYLOAD_TOO_LARGE),
+          retryable: false,
+          requestId,
+        },
+      };
+    }
+
     if (exception instanceof HttpException) {
-      const exceptionResponse = exception.getResponse();
-      if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
-        const structuredResponse = exceptionResponse as Record<string, unknown>;
-        const rawCode = structuredResponse.code;
-        const rawMessage = structuredResponse.message;
-
-        if (Array.isArray(rawMessage)) {
-          return {
-            error: {
-              code: typeof rawCode === 'string' ? rawCode : 'validation_error',
-              message: 'Los datos enviados no son válidos.',
-              details: rawMessage.map((validationMessage) => ({
-                field: 'request',
-                reason: String(validationMessage),
-              })),
-              retryable: false,
-              requestId,
-            },
-          };
-        }
-
-        return {
-          error: {
-            code: typeof rawCode === 'string' ? rawCode : this.resolveDefaultCode(statusCode),
-            message:
-              typeof rawMessage === 'string'
-                ? rawMessage
-                : this.resolveDefaultSpanishMessage(statusCode),
-            retryable: statusCode >= 500 || statusCode === 429,
-            requestId,
-          },
-        };
+      const structuredValidationPayload = this.extractValidationFactoryPayload(
+        exception.getResponse(),
+        requestId,
+      );
+      if (structuredValidationPayload) {
+        return structuredValidationPayload;
       }
     }
 
@@ -118,47 +135,64 @@ export class HttpExceptionFilter implements ExceptionFilter {
       error: {
         code: this.resolveDefaultCode(statusCode),
         message: this.resolveDefaultSpanishMessage(statusCode),
-        retryable: statusCode >= 500,
+        retryable: statusCode >= 500 || statusCode === HttpStatus.TOO_MANY_REQUESTS,
         requestId,
       },
     };
   }
 
-  private resolveDefaultCode(statusCode: number): string {
-    switch (statusCode) {
-      case HttpStatus.BAD_REQUEST:
-        return 'validation_error';
-      case HttpStatus.UNAUTHORIZED:
-        return 'invalid_or_expired_session';
-      case HttpStatus.FORBIDDEN:
-        return 'forbidden';
-      case HttpStatus.NOT_FOUND:
-        return 'resource_not_found';
-      case HttpStatus.CONFLICT:
-        return 'conflict';
-      case HttpStatus.TOO_MANY_REQUESTS:
-        return 'rate_limited';
-      default:
-        return 'internal_server_error';
+  private extractValidationFactoryPayload(
+    exceptionResponse: string | object,
+    requestId: string,
+  ): ErrorResponseBody | null {
+    if (typeof exceptionResponse !== 'object' || exceptionResponse === null) {
+      return null;
     }
+
+    const candidate = exceptionResponse as Record<string, unknown>;
+    if (
+      candidate.code === 'validation_error' &&
+      Array.isArray(candidate.details)
+    ) {
+      const details = candidate.details
+        .filter(
+          (entry): entry is DomainErrorDetail =>
+            typeof entry === 'object' &&
+            entry !== null &&
+            typeof (entry as Record<string, unknown>).field === 'string' &&
+            typeof (entry as Record<string, unknown>).reason === 'string',
+        )
+        .map((entry) => ({ field: entry.field, reason: entry.reason }));
+
+      return {
+        error: {
+          code: 'validation_error',
+          message: 'Los datos enviados no son válidos.',
+          details,
+          retryable: false,
+          requestId,
+        },
+      };
+    }
+
+    return null;
+  }
+
+  private isMulterFileSizeError(exception: unknown): boolean {
+    if (typeof exception !== 'object' || exception === null) {
+      return false;
+    }
+    return (exception as { code?: unknown }).code === 'LIMIT_FILE_SIZE';
+  }
+
+  private resolveDefaultCode(statusCode: number): string {
+    return DEFAULT_CODE_BY_STATUS.get(statusCode) ?? 'internal_server_error';
   }
 
   private resolveDefaultSpanishMessage(statusCode: number): string {
-    switch (statusCode) {
-      case HttpStatus.BAD_REQUEST:
-        return 'Los datos enviados no son válidos.';
-      case HttpStatus.UNAUTHORIZED:
-        return 'Tu sesión expiró. Vuelve a iniciar sesión.';
-      case HttpStatus.FORBIDDEN:
-        return 'No tienes permiso para realizar esta acción.';
-      case HttpStatus.NOT_FOUND:
-        return 'No se encontró el recurso solicitado.';
-      case HttpStatus.CONFLICT:
-        return 'La solicitud entra en conflicto con el estado actual.';
-      case HttpStatus.TOO_MANY_REQUESTS:
-        return 'Demasiadas solicitudes. Intenta de nuevo en unos segundos.';
-      default:
-        return 'Ocurrió un error interno del servidor.';
-    }
+    return (
+      DEFAULT_SPANISH_MESSAGE_BY_STATUS.get(statusCode) ??
+      'Ocurrió un error interno del servidor.'
+    );
   }
 }

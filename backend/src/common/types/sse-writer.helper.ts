@@ -9,6 +9,8 @@ export interface SseStreamSession {
   close: () => void;
 }
 
+export type OpenSseStreamCallback = () => SseStreamSession;
+
 export function openSseStreamSession(response: Response): SseStreamSession {
   response.status(200);
   response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -20,7 +22,20 @@ export function openSseStreamSession(response: Response): SseStreamSession {
   const abortController = new AbortController();
   let isClosed = false;
 
+  const isResponseWritable = (): boolean =>
+    !isClosed && !response.writableEnded && !response.destroyed;
+
+  const pingIntervalId = setInterval(() => {
+    if (isResponseWritable()) {
+      response.write(': ping\n\n');
+    } else {
+      clearInterval(pingIntervalId);
+    }
+  }, SSE_PING_INTERVAL_MS);
+
   const handleDisconnect = (): void => {
+    isClosed = true;
+    clearInterval(pingIntervalId);
     if (!response.writableEnded) {
       abortController.abort();
     }
@@ -28,14 +43,8 @@ export function openSseStreamSession(response: Response): SseStreamSession {
 
   response.on('close', handleDisconnect);
 
-  const pingIntervalId = setInterval(() => {
-    if (!isClosed && !response.writableEnded) {
-      response.write(': ping\n\n');
-    }
-  }, SSE_PING_INTERVAL_MS);
-
   const sendEvent = (streamEvent: SseStreamEvent): void => {
-    if (isClosed || response.writableEnded) {
+    if (!isResponseWritable()) {
       return;
     }
     response.write(
@@ -50,7 +59,7 @@ export function openSseStreamSession(response: Response): SseStreamSession {
     isClosed = true;
     clearInterval(pingIntervalId);
     response.off('close', handleDisconnect);
-    if (!response.writableEnded) {
+    if (!response.writableEnded && !response.destroyed) {
       response.end();
     }
   };
