@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import type {
   DiceBiasMode,
   DiceOutcome,
@@ -17,6 +17,7 @@ const ROLL_COUNT_BY_BIAS_MODE: Readonly<Record<DiceBiasMode, number>> = {
 const ROLL_TOKEN_TTL_MS = 5 * 60 * 1_000;
 
 interface SignedRollTokenPayload {
+  jti: string;
   chatId: string;
   userId: string;
   diceRoll: MessageDiceRollEvent;
@@ -42,6 +43,7 @@ export interface SignedDiceRollResult {
 @Injectable()
 export class DiceService {
   private readonly signingSecret: string;
+  private readonly consumedTokenExpiryByJti = new Map<string, number>();
 
   constructor(private readonly configService: ConfigService) {
     this.signingSecret = this.configService.getOrThrow<string>(
@@ -57,7 +59,6 @@ export class DiceService {
     const chosenRoll = Math.max(...rawRolls);
     const total = chosenRoll + input.modifier;
     const outcome = this.interpretOutcome(
-      chosenRoll,
       input.sides,
       total,
       input.difficulty,
@@ -77,6 +78,7 @@ export class DiceService {
 
     const expiresAtMs = Date.now() + ROLL_TOKEN_TTL_MS;
     const rollToken = this.signTokenPayload({
+      jti: randomUUID(),
       chatId: input.chatId,
       userId: input.userId,
       diceRoll,
@@ -90,22 +92,33 @@ export class DiceService {
     };
   }
 
+  consumeRollToken(
+    rawToken: string,
+    expectedChatId: string,
+    expectedUserId: string,
+  ): MessageDiceRollEvent {
+    const nowMs = Date.now();
+    this.pruneExpiredConsumedTokens(nowMs);
+
+    const { payloadBase64, signatureBase64 } = this.splitRollToken(rawToken);
+    this.assertValidSignature(payloadBase64, signatureBase64);
+
+    const payload = this.parseTokenPayload(payloadBase64);
+    this.assertTokenMatchesContext(payload, expectedChatId, expectedUserId, nowMs);
+    this.markTokenAsConsumed(payload.jti, payload.expiresAtMs);
+
+    return payload.diceRoll;
+  }
+
   verifyRollToken(
     rawToken: string,
     expectedChatId: string,
     expectedUserId: string,
   ): MessageDiceRollEvent {
-    const { payloadBase64, signatureBase64 } = this.splitRollToken(rawToken);
-    this.assertValidSignature(payloadBase64, signatureBase64);
-
-    const payload = this.parseTokenPayload(payloadBase64);
-    this.assertTokenMatchesContext(payload, expectedChatId, expectedUserId);
-
-    return payload.diceRoll;
+    return this.consumeRollToken(rawToken, expectedChatId, expectedUserId);
   }
 
   private interpretOutcome(
-    chosenRoll: number,
     sides: number,
     total: number,
     difficulty: number | null,
@@ -117,7 +130,7 @@ export class DiceService {
       return total >= difficulty - 2 ? 'partial_success' : 'failure';
     }
 
-    const rollRatio = chosenRoll / sides;
+    const rollRatio = Math.min(1, Math.max(0, total / sides));
     if (rollRatio >= 0.65) {
       return 'success';
     }
@@ -180,14 +193,32 @@ export class DiceService {
     payload: SignedRollTokenPayload,
     expectedChatId: string,
     expectedUserId: string,
+    nowMs: number,
   ): void {
+    const hasValidJti =
+      typeof payload.jti === 'string' && payload.jti.trim().length > 0;
     const isExpired =
-      typeof payload.expiresAtMs !== 'number' || Date.now() > payload.expiresAtMs;
+      typeof payload.expiresAtMs !== 'number' || nowMs > payload.expiresAtMs;
     const isWrongOwner =
       payload.chatId !== expectedChatId || payload.userId !== expectedUserId;
 
-    if (isExpired || isWrongOwner || !payload.diceRoll) {
+    if (!hasValidJti || isExpired || isWrongOwner || !payload.diceRoll) {
       throw new InvalidRollTokenException();
     }
+  }
+
+  private pruneExpiredConsumedTokens(nowMs: number): void {
+    for (const [tokenId, expiresAtMs] of this.consumedTokenExpiryByJti) {
+      if (expiresAtMs <= nowMs) {
+        this.consumedTokenExpiryByJti.delete(tokenId);
+      }
+    }
+  }
+
+  private markTokenAsConsumed(jti: string, expiresAtMs: number): void {
+    if (this.consumedTokenExpiryByJti.has(jti)) {
+      throw new InvalidRollTokenException();
+    }
+    this.consumedTokenExpiryByJti.set(jti, expiresAtMs);
   }
 }

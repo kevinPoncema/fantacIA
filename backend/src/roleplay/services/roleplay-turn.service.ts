@@ -1,113 +1,89 @@
-import { Injectable } from '@nestjs/common';
-import type { AiUsageMetrics } from '../../ai/adapters/ai-provider.interface';
+import { Injectable, Logger } from '@nestjs/common';
 import type {
   AiModelCatalogEntry,
   AiProvider,
 } from '../../ai/catalogs/ai-provider.types';
 import { AiService } from '../../ai/services/ai.service';
 import { PromptBuilderService } from '../../ai/services/prompt-builder.service';
-import { AesGcmService } from '../../common/crypto/aes-gcm.service';
-import { DomainException } from '../../common/exceptions/domain.exception';
 import type {
-  SseFinishReason,
-  SseStreamEvent,
-} from '../../common/types/sse-events.types';
+  OpenSseStreamCallback,
+  SseStreamSession,
+} from '../../common/types/sse-writer.helper';
 import type { Character } from '../../shared/entities/character.entity';
-import type { ChatCharacter } from '../../shared/entities/chat-character.entity';
 import type { Chat } from '../../shared/entities/chat.entity';
-import type {
-  MessageDiceRollEvent,
-  MessageRpgEvent,
-} from '../../shared/entities/domain.types';
+import type { MessageDiceRollEvent } from '../../shared/entities/domain.types';
 import type { Message } from '../../shared/entities/message.entity';
-import { MissingApiKeyException } from '../../shared/exceptions/ai-credential.exceptions';
-import { CharacterArchivedException } from '../../shared/exceptions/character.exceptions';
+import { CharacterAlreadyInChatException } from '../../shared/exceptions/chat-character.exceptions';
 import {
   ChatModeMismatchException,
   NoIncompleteMessageException,
   NoRetryableMessageException,
   NotLastUserTurnException,
 } from '../../shared/exceptions/chat.exceptions';
-import { PersonaNotFoundException } from '../../shared/exceptions/persona.exceptions';
-import { AiCredentialRepository } from '../../shared/repositories/ai-credential.repository';
-import { ChatCharacterRepository } from '../../shared/repositories/chat-character.repository';
-import { LorebookEntryRepository } from '../../shared/repositories/lorebook-entry.repository';
-import { MemorySummaryRepository } from '../../shared/repositories/memory-summary.repository';
 import { MessageRepository } from '../../shared/repositories/message.repository';
-import { PersonaRepository } from '../../shared/repositories/persona.repository';
-import { resolveAvatarUrl } from '../../shared/services/avatar-url.helper';
-import { CharacterService } from '../../shared/services/character.service';
+import { AiCredentialResolverService } from '../../shared/services/ai-credential-resolver.service';
 import { ChatBaseService } from '../../shared/services/chat-base.service';
 import { ChatGenerationLockService } from '../../shared/services/chat-generation-lock.service';
-import { LorebookMatcherService } from '../../shared/services/lorebook-matcher.service';
-import { formatPersonaSnapshot } from '../../shared/services/persona-snapshot.helper';
+import { TurnStreamSupportService } from '../../shared/services/turn-stream-support.service';
 import type {
   CreateDiceRollDto,
   CreateRoleplayChatDto,
   EditLastRoleplayUserMessageDto,
 } from '../dto/roleplay.dto';
 import type { GameState } from '../entities/game-state.entity';
+import { GameStateNotFoundException } from '../exceptions/game-state.exceptions';
 import { GameStateRepository } from '../repositories/game-state.repository';
 import { DiceService, type SignedDiceRollResult } from './dice.service';
 import { GameStateService } from './game-state.service';
+import { RoleplayStatePatchService } from './roleplay-state-patch.service';
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 700;
-const LOREBOOK_LOOKBACK_MESSAGES = 6;
-const STATE_PATCH_MODEL_KEY = 'nemotron-3-5-lightning';
-const STATE_PATCH_MAX_OUTPUT_TOKENS = 350;
 
-export interface PreparedRoleplayTurnContext {
+interface PreparedRoleplayTurnContext {
   chat: Chat;
   modelEntry: AiModelCatalogEntry;
   decryptedApiKey: string | undefined;
   streamMode: 'new' | 'continue';
   incompleteMessage: Message | null;
   diceRollEvent: MessageDiceRollEvent | null;
-}
-
-interface StreamAccumulationResult {
-  generatedText: string;
-  finishReason: SseFinishReason;
-  usageMetrics: AiUsageMetrics | null;
+  turnUserMessageSequence: number | null;
 }
 
 @Injectable()
 export class RoleplayTurnService {
+  private readonly logger = new Logger(RoleplayTurnService.name);
+
   constructor(
     private readonly chatBaseService: ChatBaseService,
-    private readonly characterService: CharacterService,
     private readonly gameStateService: GameStateService,
+    private readonly roleplayStatePatchService: RoleplayStatePatchService,
     private readonly diceService: DiceService,
     private readonly gameStateRepository: GameStateRepository,
-    private readonly chatCharacterRepository: ChatCharacterRepository,
     private readonly messageRepository: MessageRepository,
-    private readonly lorebookEntryRepository: LorebookEntryRepository,
-    private readonly memorySummaryRepository: MemorySummaryRepository,
-    private readonly personaRepository: PersonaRepository,
-    private readonly aiCredentialRepository: AiCredentialRepository,
-    private readonly lorebookMatcherService: LorebookMatcherService,
     private readonly generationLockService: ChatGenerationLockService,
-    private readonly aesGcmService: AesGcmService,
+    private readonly aiCredentialResolverService: AiCredentialResolverService,
+    private readonly turnStreamSupportService: TurnStreamSupportService,
     private readonly aiService: AiService,
     private readonly promptBuilderService: PromptBuilderService,
   ) {}
 
   async createChat(userId: string, dto: CreateRoleplayChatDto) {
-    const uniqueParticipantIds = [
-      ...new Set(dto.participants.map((entry) => entry.characterId)),
-    ];
-    const charactersById = await this.validateCharactersForNewChat(
-      userId,
-      uniqueParticipantIds,
-    );
+    this.assertUniqueParticipants(dto.participants);
+    const participantIds = dto.participants.map((entry) => entry.characterId);
+    const charactersById =
+      await this.turnStreamSupportService.validateCharactersForNewChat(
+        userId,
+        participantIds,
+      );
     const modelEntry = this.aiService.resolveActiveModel(
       dto.activeProvider,
       dto.activeModelKey,
     );
-    const personaContext = await this.resolvePersonaSnapshot(
-      userId,
-      dto.personaId,
-    );
+    const personaContext =
+      await this.turnStreamSupportService.resolvePersonaSnapshot(
+        userId,
+        dto.personaId,
+      );
 
     const participants = dto.participants.map((participant, index) => ({
       characterId: participant.characterId,
@@ -150,24 +126,14 @@ export class RoleplayTurnService {
     });
 
     return {
-      ...this.mapCreatedChat(bundle.chat, bundle.chatCharacters),
+      ...this.turnStreamSupportService.mapCreatedChat(
+        bundle.chat,
+        bundle.chatCharacters,
+      ),
       gameState: this.gameStateService.toGameStateView(bundle.gameState),
-      initialMessages: bundle.initialMessages.map((message) => ({
-        id: message.id,
-        chatId: message.chatId,
-        chatCharacterId: message.chatCharacterId,
-        sequence: message.sequence,
-        senderRole: message.senderRole,
-        content: message.content,
-        status: message.status,
-        providerModelId: message.providerModelId,
-        promptTokens: message.promptTokens,
-        completionTokens: message.completionTokens,
-        estimatedCostUsd: message.estimatedCostUsd,
-        rpgEvent: message.rpgEvent,
-        isSummarized: message.isSummarized,
-        createdAt: message.createdAt.toISOString(),
-      })),
+      initialMessages: this.turnStreamSupportService.mapInitialMessages(
+        bundle.initialMessages,
+      ),
     };
   }
 
@@ -192,187 +158,162 @@ export class RoleplayTurnService {
     });
   }
 
-  async prepareNewTurn(
+  async streamNewTurn(
     userId: string,
     chatId: string,
     content: string,
-    rollToken?: string | null,
-  ): Promise<PreparedRoleplayTurnContext> {
-    const context = await this.validateAndLockRoleplayChat(userId, chatId);
-
-    try {
-      const diceRollEvent = rollToken
-        ? this.diceService.verifyRollToken(rollToken, chatId, userId)
-        : null;
-
-      await this.messageRepository.insertNextMessage({
-        chatId,
-        senderRole: 'user',
-        content: content.trim(),
-        status: 'valid',
-        rpgEvent: diceRollEvent ? { diceRoll: diceRollEvent } : null,
-      });
-
-      return {
-        ...context,
-        streamMode: 'new',
-        incompleteMessage: null,
-        diceRollEvent,
-      };
-    } catch (caughtError: unknown) {
-      this.generationLockService.releaseLock(chatId);
-      throw caughtError;
-    }
-  }
-
-  async prepareRetryTurn(
-    userId: string,
-    chatId: string,
-    rollToken?: string | null,
-  ): Promise<PreparedRoleplayTurnContext> {
-    const context = await this.validateAndLockRoleplayChat(userId, chatId);
-
-    try {
-      const latestMessage =
-        await this.messageRepository.findLatestNonInvalidatedMessage(chatId);
-      if (!latestMessage || latestMessage.senderRole !== 'user') {
-        throw new NoRetryableMessageException();
-      }
-
-      const diceRollEvent = rollToken
-        ? this.diceService.verifyRollToken(rollToken, chatId, userId)
-        : (latestMessage.rpgEvent?.diceRoll ?? null);
-
-      return {
-        ...context,
-        streamMode: 'new',
-        incompleteMessage: null,
-        diceRollEvent,
-      };
-    } catch (caughtError: unknown) {
-      this.generationLockService.releaseLock(chatId);
-      throw caughtError;
-    }
-  }
-
-  async prepareRegenerateTurn(
-    userId: string,
-    chatId: string,
-  ): Promise<PreparedRoleplayTurnContext> {
-    const context = await this.validateAndLockRoleplayChat(userId, chatId);
-
-    try {
-      const lastUserMessage =
-        await this.messageRepository.findLatestValidUserMessage(chatId);
-      if (!lastUserMessage) {
-        throw new NotLastUserTurnException();
-      }
-
-      const trailingAssistantMessages = (
-        await this.messageRepository.findNonInvalidatedFromSequence(
-          chatId,
-          lastUserMessage.sequence + 1,
-        )
-      ).filter((message) => message.senderRole === 'assistant');
-
-      if (trailingAssistantMessages.length === 0) {
-        throw new NotLastUserTurnException();
-      }
-
-      await this.messageRepository.invalidateMessagesByIds(
-        trailingAssistantMessages.map((message) => message.id),
-      );
-      await this.gameStateService.restorePreviousSnapshot(chatId);
-
-      return {
-        ...context,
-        streamMode: 'new',
-        incompleteMessage: null,
-        diceRollEvent: lastUserMessage.rpgEvent?.diceRoll ?? null,
-      };
-    } catch (caughtError: unknown) {
-      this.generationLockService.releaseLock(chatId);
-      throw caughtError;
-    }
-  }
-
-  async prepareContinueTurn(
-    userId: string,
-    chatId: string,
-  ): Promise<PreparedRoleplayTurnContext> {
-    const context = await this.validateAndLockRoleplayChat(userId, chatId);
-
-    try {
-      const latestMessage =
-        await this.messageRepository.findLatestNonInvalidatedMessage(chatId);
-      const isContinuable =
-        latestMessage !== null &&
-        latestMessage.senderRole === 'assistant' &&
-        latestMessage.status === 'incomplete';
-
-      if (!isContinuable) {
-        throw new NoIncompleteMessageException();
-      }
-
-      return {
-        ...context,
-        streamMode: 'continue',
-        incompleteMessage: latestMessage,
-        diceRollEvent: null,
-      };
-    } catch (caughtError: unknown) {
-      this.generationLockService.releaseLock(chatId);
-      throw caughtError;
-    }
-  }
-
-  async executePreparedTurn(
-    preparedContext: PreparedRoleplayTurnContext,
-    sendEvent: (streamEvent: SseStreamEvent) => void,
-    abortSignal: AbortSignal,
+    rollToken: string | null | undefined,
+    openStream: OpenSseStreamCallback,
   ): Promise<void> {
-    const chatId = preparedContext.chat.id;
+    await this.runLockedRoleplayStream(
+      userId,
+      chatId,
+      openStream,
+      async (lockedContext) => {
+        const diceRollEvent = rollToken
+          ? this.diceService.consumeRollToken(rollToken, chatId, userId)
+          : null;
 
-    try {
-      sendEvent({ event: 'status', payload: { stage: 'building_context' } });
-      const currentGameState =
-        await this.gameStateService.getExistingGameState(chatId);
-      const promptBuildResult = await this.buildGameMasterPrompt(
-        preparedContext,
-        currentGameState,
-      );
+        const savedUserMessage = await this.messageRepository.insertNextMessage({
+          chatId,
+          senderRole: 'user',
+          content: content.trim(),
+          status: 'valid',
+          rpgEvent: diceRollEvent ? { diceRoll: diceRollEvent } : null,
+        });
 
-      sendEvent({ event: 'status', payload: { stage: 'awaiting_model' } });
-      const streamOutcome = await this.streamNarration(
-        preparedContext,
-        promptBuildResult.messages,
-        sendEvent,
-        abortSignal,
-      );
+        return {
+          ...lockedContext,
+          streamMode: 'new',
+          incompleteMessage: null,
+          diceRollEvent,
+          turnUserMessageSequence: savedUserMessage.sequence,
+        };
+      },
+    );
+  }
 
-      const rpgEvent = await this.extractAndApplyStatePatchIfNeeded(
-        preparedContext,
-        currentGameState,
-        streamOutcome,
-        sendEvent,
-      );
+  async streamRetryTurn(
+    userId: string,
+    chatId: string,
+    rollToken: string | null | undefined,
+    openStream: OpenSseStreamCallback,
+  ): Promise<void> {
+    await this.runLockedRoleplayStream(
+      userId,
+      chatId,
+      openStream,
+      async (lockedContext) => {
+        const latestMessage =
+          await this.messageRepository.findLatestNonInvalidatedMessage(chatId);
+        if (!latestMessage || latestMessage.senderRole !== 'user') {
+          throw new NoRetryableMessageException();
+        }
 
-      await this.persistAndEmitOutcome(
-        preparedContext,
-        promptBuildResult.gmChatCharacterId,
-        streamOutcome,
-        rpgEvent,
-        sendEvent,
-      );
-    } catch (caughtError: unknown) {
-      await this.persistFailureAndEmitError(
-        preparedContext,
-        caughtError,
-        sendEvent,
-      );
-    } finally {
-      this.generationLockService.releaseLock(chatId);
-    }
+        const diceRollEvent = rollToken
+          ? this.diceService.consumeRollToken(rollToken, chatId, userId)
+          : (latestMessage.rpgEvent?.diceRoll ?? null);
+
+        return {
+          ...lockedContext,
+          streamMode: 'new',
+          incompleteMessage: null,
+          diceRollEvent,
+          turnUserMessageSequence: latestMessage.sequence,
+        };
+      },
+    );
+  }
+
+  async streamRegenerateTurn(
+    userId: string,
+    chatId: string,
+    openStream: OpenSseStreamCallback,
+  ): Promise<void> {
+    await this.runLockedRoleplayStream(
+      userId,
+      chatId,
+      openStream,
+      async (lockedContext) => {
+        const lastUserMessage =
+          await this.messageRepository.findLatestValidUserMessage(chatId);
+        if (!lastUserMessage) {
+          throw new NotLastUserTurnException();
+        }
+
+        const trailingAssistantMessages = (
+          await this.messageRepository.findNonInvalidatedFromSequence(
+            chatId,
+            lastUserMessage.sequence + 1,
+          )
+        ).filter((message) => message.senderRole === 'assistant');
+
+        if (trailingAssistantMessages.length === 0) {
+          throw new NotLastUserTurnException();
+        }
+
+        const hasEffectiveAssistantResponse = trailingAssistantMessages.some(
+          (message) =>
+            message.status === 'valid' || message.status === 'incomplete',
+        );
+
+        const restoredState =
+          await this.gameStateRepository.invalidateMessagesAndRestoreSnapshot({
+            chatId,
+            displacedMessageIds: trailingAssistantMessages.map(
+              (message) => message.id,
+            ),
+            shouldRestoreSnapshot: hasEffectiveAssistantResponse,
+            expectedTurnUserSequence: lastUserMessage.sequence,
+          });
+        if (!restoredState) {
+          throw new GameStateNotFoundException();
+        }
+
+        return {
+          ...lockedContext,
+          streamMode: 'new',
+          incompleteMessage: null,
+          diceRollEvent: lastUserMessage.rpgEvent?.diceRoll ?? null,
+          turnUserMessageSequence: lastUserMessage.sequence,
+        };
+      },
+    );
+  }
+
+  async streamContinueTurn(
+    userId: string,
+    chatId: string,
+    openStream: OpenSseStreamCallback,
+  ): Promise<void> {
+    await this.runLockedRoleplayStream(
+      userId,
+      chatId,
+      openStream,
+      async (lockedContext) => {
+        const latestMessage =
+          await this.messageRepository.findLatestNonInvalidatedMessage(chatId);
+        const isContinuable =
+          latestMessage !== null &&
+          latestMessage.senderRole === 'assistant' &&
+          latestMessage.status === 'incomplete';
+
+        if (!isContinuable) {
+          throw new NoIncompleteMessageException();
+        }
+
+        const lastUserMessage =
+          await this.messageRepository.findLatestValidUserMessage(chatId);
+
+        return {
+          ...lockedContext,
+          streamMode: 'continue',
+          incompleteMessage: latestMessage,
+          diceRollEvent: null,
+          turnUserMessageSequence: lastUserMessage?.sequence ?? null,
+        };
+      },
+    );
   }
 
   async editLastUserTurn(
@@ -397,15 +338,26 @@ export class RoleplayTurnService {
           lastUserMessage.sequence,
         );
       const displacedIds = displacedMessages.map((message) => message.id);
+      const hasEffectiveAssistantResponse = displacedMessages.some(
+        (message) =>
+          message.senderRole === 'assistant' &&
+          (message.status === 'valid' || message.status === 'incomplete'),
+      );
 
-      const replacedMessage =
-        await this.messageRepository.invalidateAndReplaceLastUserTurn(
-          chatId,
-          displacedIds,
-          dto.content.trim(),
+      const { replacedMessage, gameState } =
+        await this.gameStateRepository.invalidateReplaceUserTurnAndRestoreSnapshot(
+          {
+            chatId,
+            displacedMessageIds: displacedIds,
+            newUserContent: dto.content.trim(),
+            shouldRestoreSnapshot: hasEffectiveAssistantResponse,
+            expectedTurnUserSequence: lastUserMessage.sequence,
+          },
         );
-      const restoredGameState =
-        await this.gameStateService.restorePreviousSnapshot(chatId);
+
+      if (!gameState) {
+        throw new GameStateNotFoundException();
+      }
 
       return {
         invalidatedMessageIds: displacedIds,
@@ -417,7 +369,7 @@ export class RoleplayTurnService {
           status: replacedMessage.status,
           createdAt: replacedMessage.createdAt.toISOString(),
         },
-        restoredGameState: this.gameStateService.toGameStateView(restoredGameState),
+        restoredGameState: this.gameStateService.toGameStateView(gameState),
         requiresResponseRetry: true,
       };
     } finally {
@@ -425,42 +377,124 @@ export class RoleplayTurnService {
     }
   }
 
-  private async validateCharactersForNewChat(
+  private async runLockedRoleplayStream(
     userId: string,
-    characterIds: string[],
-  ): Promise<Map<string, Character>> {
-    const charactersById = new Map<string, Character>();
-    for (const characterId of characterIds) {
-      const character = await this.characterService.getReadableCharacter(
-        userId,
-        characterId,
+    chatId: string,
+    openStream: OpenSseStreamCallback,
+    prepareTurn: (lockedContext: {
+      chat: Chat;
+      modelEntry: AiModelCatalogEntry;
+      decryptedApiKey: string | undefined;
+    }) => Promise<PreparedRoleplayTurnContext>,
+  ): Promise<void> {
+    const lockedContext = await this.validateAndLockRoleplayChat(userId, chatId);
+    let sseSession: SseStreamSession | null = null;
+
+    try {
+      const preparedContext = await prepareTurn(lockedContext);
+      sseSession = openStream();
+      await this.executePreparedTurn(
+        preparedContext,
+        sseSession.sendEvent,
+        sseSession.abortSignal,
       );
-      if (character.status === 'archived') {
-        throw new CharacterArchivedException();
-      }
-      charactersById.set(character.id, character);
+    } finally {
+      sseSession?.close();
+      this.generationLockService.releaseLock(chatId);
     }
-    return charactersById;
   }
 
-  private async resolvePersonaSnapshot(
-    userId: string,
-    personaId: string | null | undefined,
-  ): Promise<{ personaId: string | null; personaSnapshot: string | null }> {
-    if (!personaId) {
-      return { personaId: null, personaSnapshot: null };
-    }
-    const persona = await this.personaRepository.findOwnedById(
-      personaId,
-      userId,
+  private async executePreparedTurn(
+    preparedContext: PreparedRoleplayTurnContext,
+    sendEvent: SseStreamSession['sendEvent'],
+    abortSignal: AbortSignal,
+  ): Promise<void> {
+    const chatId = preparedContext.chat.id;
+    const streamState = this.turnStreamSupportService.createEmptyStreamState();
+    let gmChatCharacterId: string | null = null;
+
+    this.logger.log(
+      `Executing roleplay turn (${preparedContext.streamMode}) for chat ${chatId} via ${preparedContext.chat.activeProvider}/${preparedContext.modelEntry.modelKey}`,
     );
-    if (!persona) {
-      throw new PersonaNotFoundException();
+
+    try {
+      sendEvent({ event: 'status', payload: { stage: 'building_context' } });
+      const currentGameState =
+        await this.gameStateService.getExistingGameState(chatId);
+      const promptBuildResult = await this.buildGameMasterPrompt(
+        preparedContext,
+        currentGameState,
+      );
+      gmChatCharacterId = promptBuildResult.gmChatCharacterId;
+
+      sendEvent({ event: 'status', payload: { stage: 'awaiting_model' } });
+      await this.turnStreamSupportService.streamAiOutput(
+        {
+          provider: preparedContext.chat.activeProvider,
+          providerModelId: preparedContext.modelEntry.providerModelId,
+          messages: promptBuildResult.messages,
+          maxOutputTokens: preparedContext.chat.maxOutputTokens,
+          decryptedApiKey: preparedContext.decryptedApiKey,
+          abortSignal,
+        },
+        streamState,
+        sendEvent,
+      );
+
+      const narrationForPatch =
+        preparedContext.streamMode === 'continue' &&
+        preparedContext.incompleteMessage
+          ? `${preparedContext.incompleteMessage.content}${streamState.generatedText}`
+          : streamState.generatedText;
+
+      const rpgEvent =
+        await this.roleplayStatePatchService.extractAndApplyPatchIfNeeded({
+          chat: preparedContext.chat,
+          activeModelEntry: preparedContext.modelEntry,
+          decryptedApiKey: preparedContext.decryptedApiKey,
+          streamMode: preparedContext.streamMode,
+          finishReason: streamState.finishReason,
+          narrationText: narrationForPatch,
+          currentGameState,
+          diceRollEvent: preparedContext.diceRollEvent,
+          turnUserMessageSequence: preparedContext.turnUserMessageSequence,
+          sendEvent,
+        });
+
+      await this.turnStreamSupportService.persistAndEmitOutcome({
+        chatId,
+        modelEntry: preparedContext.modelEntry,
+        streamMode: preparedContext.streamMode,
+        incompleteMessage: preparedContext.incompleteMessage,
+        speakerChatCharacterId: gmChatCharacterId,
+        streamState,
+        rpgEvent,
+        sendEvent,
+      });
+    } catch (caughtError: unknown) {
+      await this.turnStreamSupportService.handleTurnStreamFailure({
+        chatId,
+        modelEntry: preparedContext.modelEntry,
+        streamMode: preparedContext.streamMode,
+        incompleteMessage: preparedContext.incompleteMessage,
+        speakerChatCharacterId: gmChatCharacterId,
+        streamState,
+        caughtError,
+        sendEvent,
+      });
     }
-    return {
-      personaId: persona.id,
-      personaSnapshot: formatPersonaSnapshot(persona),
-    };
+  }
+
+  private assertUniqueParticipants(
+    participants: CreateRoleplayChatDto['participants'],
+  ): void {
+    const seenCharacterIds = new Set<string>();
+    for (const participant of participants) {
+      if (seenCharacterIds.has(participant.characterId)) {
+        throw new CharacterAlreadyInChatException();
+      }
+      seenCharacterIds.add(participant.characterId);
+    }
   }
 
   private async validateAndLockRoleplayChat(
@@ -478,11 +512,12 @@ export class RoleplayTurnService {
       chat.activeProvider,
       chat.activeModelKey,
     );
-    const decryptedApiKey = await this.resolveDecryptedApiKey(
-      userId,
-      chat.activeProvider,
-      modelEntry.requiresApiKey,
-    );
+    const decryptedApiKey =
+      await this.aiCredentialResolverService.resolveDecryptedApiKey(
+        userId,
+        chat.activeProvider,
+        modelEntry.requiresApiKey,
+      );
 
     this.generationLockService.acquireLock(chatId);
     return { chat, modelEntry, decryptedApiKey };
@@ -492,25 +527,6 @@ export class RoleplayTurnService {
     if (chat.mode !== 'roleplay_game') {
       throw new ChatModeMismatchException();
     }
-  }
-
-  private async resolveDecryptedApiKey(
-    userId: string,
-    provider: AiProvider,
-    requiresApiKey: boolean,
-  ): Promise<string | undefined> {
-    if (!requiresApiKey) {
-      return undefined;
-    }
-    const credential =
-      await this.aiCredentialRepository.findByUserAndProviderWithSecret(
-        userId,
-        provider,
-      );
-    if (!credential || !credential.isActive || !credential.encryptedApiKey) {
-      throw new MissingApiKeyException();
-    }
-    return this.aesGcmService.decryptSecret(credential.encryptedApiKey);
   }
 
   private resolveAttributeModifier(
@@ -530,31 +546,14 @@ export class RoleplayTurnService {
     preparedContext: PreparedRoleplayTurnContext,
     currentGameState: GameState,
   ) {
-    const chatId = preparedContext.chat.id;
-    const [chatCharacters, memorySummaries, contextMessages] =
-      await Promise.all([
-        this.chatCharacterRepository.findByChatIdWithCharacter(chatId),
-        this.memorySummaryRepository.findByChatId(chatId),
-        this.messageRepository.findContextMessages(chatId),
-      ]);
-
-    const activeLinks = chatCharacters.filter((link) => link.isActiveInScene);
-    const candidateLorebookEntries =
-      await this.lorebookEntryRepository.findEnabledByCharacterIds(
-        activeLinks.map((link) => link.characterId),
-      );
-    const recentTexts = contextMessages
-      .slice(-LOREBOOK_LOOKBACK_MESSAGES)
-      .map((message) => message.content);
-    const matchedLorebookEntries =
-      this.lorebookMatcherService.matchRelevantEntries(
-        candidateLorebookEntries,
-        recentTexts,
+    const sharedContext =
+      await this.turnStreamSupportService.loadSharedTurnContext(
+        preparedContext.chat.id,
       );
 
     const promptMessages = this.promptBuilderService.buildMessages({
       mode: 'roleplay_game',
-      characters: chatCharacters.map((link) => ({
+      characters: sharedContext.chatCharacters.map((link) => ({
         name: link.character.name,
         roleInChat: link.roleInChat,
         personality: link.character.personality,
@@ -562,12 +561,12 @@ export class RoleplayTurnService {
         isActiveInScene: link.isActiveInScene,
       })),
       personaSnapshot: preparedContext.chat.personaSnapshot,
-      lorebookEntries: matchedLorebookEntries.map((entry) => ({
+      lorebookEntries: sharedContext.matchedLorebookEntries.map((entry) => ({
         title: entry.title,
         content: entry.content,
         priority: entry.priority,
       })),
-      memorySummaries: memorySummaries.map((summary) => ({
+      memorySummaries: sharedContext.memorySummaries.map((summary) => ({
         summaryText: summary.summaryText,
         endSequence: summary.endSequence,
       })),
@@ -597,7 +596,7 @@ export class RoleplayTurnService {
             }
           : null,
       },
-      recentMessages: contextMessages.map((message) => ({
+      recentMessages: sharedContext.contextMessages.map((message) => ({
         senderRole: message.senderRole,
         content: message.content,
       })),
@@ -614,299 +613,15 @@ export class RoleplayTurnService {
     }
 
     const gmSpeaker =
-      activeLinks.find((link) => link.roleInChat === 'game_master') ??
-      activeLinks[0] ??
+      sharedContext.activeLinks.find(
+        (link) => link.roleInChat === 'game_master',
+      ) ??
+      sharedContext.activeLinks[0] ??
       null;
 
     return {
       messages: promptMessages,
       gmChatCharacterId: gmSpeaker ? gmSpeaker.id : null,
-    };
-  }
-
-  private async streamNarration(
-    preparedContext: PreparedRoleplayTurnContext,
-    messages: ReturnType<PromptBuilderService['buildMessages']>,
-    sendEvent: (streamEvent: SseStreamEvent) => void,
-    abortSignal: AbortSignal,
-  ): Promise<StreamAccumulationResult> {
-    let generatedText = '';
-    let finishReason: SseFinishReason = 'stop';
-    let usageMetrics: AiUsageMetrics | null = null;
-
-    for await (const streamChunk of this.aiService.streamChat({
-      provider: preparedContext.chat.activeProvider,
-      providerModelId: preparedContext.modelEntry.providerModelId,
-      messages,
-      maxOutputTokens: preparedContext.chat.maxOutputTokens,
-      decryptedApiKey: preparedContext.decryptedApiKey,
-      abortSignal,
-    })) {
-      if (streamChunk.type === 'token') {
-        generatedText += streamChunk.content;
-        sendEvent({ event: 'token', payload: { content: streamChunk.content } });
-      }
-      if (streamChunk.type === 'usage') {
-        usageMetrics = streamChunk.usage;
-        sendEvent({ event: 'usage', payload: streamChunk.usage });
-      }
-      if (streamChunk.type === 'done') {
-        finishReason = streamChunk.finishReason;
-      }
-    }
-
-    return { generatedText, finishReason, usageMetrics };
-  }
-
-  private async extractAndApplyStatePatchIfNeeded(
-    preparedContext: PreparedRoleplayTurnContext,
-    currentGameState: GameState,
-    streamOutcome: StreamAccumulationResult,
-    sendEvent: (streamEvent: SseStreamEvent) => void,
-  ): Promise<MessageRpgEvent | null> {
-    const shouldSkipPatch =
-      preparedContext.streamMode !== 'new' ||
-      streamOutcome.finishReason === 'aborted' ||
-      streamOutcome.generatedText.trim().length === 0;
-
-    if (shouldSkipPatch) {
-      return null;
-    }
-
-    sendEvent({ event: 'status', payload: { stage: 'updating_game_state' } });
-    const patchModelEntry = this.resolveStatePatchModel(preparedContext);
-
-    let rawPatchJson = '{}';
-    try {
-      const patchCompletion = await this.aiService.completeText({
-        provider: preparedContext.chat.activeProvider,
-        providerModelId: patchModelEntry.providerModelId,
-        decryptedApiKey: preparedContext.decryptedApiKey,
-        maxOutputTokens: STATE_PATCH_MAX_OUTPUT_TOKENS,
-        responseFormatJson: patchModelEntry.supportsStructuredJson,
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Extrae únicamente cambios mecánicos ocurridos en la narración en JSON estricto con claves opcionales: location, currentObjective, attributeDeltas ([{key, delta}]), inventoryAdded ([{name, quantity, description?}]), inventoryRemoved ([{name, quantity}]), statusesAdded (string[]), statusesRemoved (string[]), npcNotesUpserted ([{name, note}]). Si no hay cambios, responde {}.',
-          },
-          {
-            role: 'user',
-            content: `Estado previo: ${JSON.stringify({
-              location: currentGameState.location,
-              currentObjective: currentGameState.currentObjective,
-              attributes: currentGameState.attributes.map((attribute) => ({
-                key: attribute.key,
-                name: attribute.name,
-                currentValue: attribute.currentValue,
-                maxValue: attribute.maxValue,
-              })),
-              inventory: currentGameState.inventory.map((inventoryItem) => ({
-                name: inventoryItem.name,
-                quantity: inventoryItem.quantity,
-              })),
-              activeStatuses: currentGameState.activeStatuses,
-            })}\n\nNarración del turno:\n${streamOutcome.generatedText}`,
-          },
-        ],
-      });
-      rawPatchJson = patchCompletion.content;
-    } catch {
-      // Preservar narración entregada si la fase 2 JSON falla.
-      rawPatchJson = '{}';
-    }
-
-    const { updatedState, stateChanges } =
-      await this.gameStateService.applyAiPatchWithSnapshot(
-        preparedContext.chat.id,
-        currentGameState,
-        rawPatchJson,
-      );
-
-    const rpgEvent: MessageRpgEvent = {
-      ...(preparedContext.diceRollEvent
-        ? { diceRoll: preparedContext.diceRollEvent }
-        : {}),
-      stateChanges,
-    };
-
-    sendEvent({
-      event: 'game_state_updated',
-      payload: {
-        gameState: this.gameStateService.toGameStateView(
-          updatedState,
-        ) as unknown as Record<string, unknown>,
-        rpgEvent: rpgEvent as unknown as Record<string, unknown>,
-      },
-    });
-
-    return rpgEvent;
-  }
-
-  private resolveStatePatchModel(
-    preparedContext: PreparedRoleplayTurnContext,
-  ): AiModelCatalogEntry {
-    if (preparedContext.chat.activeProvider === 'openrouter') {
-      return this.aiService.resolveActiveModel(
-        'openrouter',
-        STATE_PATCH_MODEL_KEY,
-      );
-    }
-    return preparedContext.modelEntry;
-  }
-
-  private async persistAndEmitOutcome(
-    preparedContext: PreparedRoleplayTurnContext,
-    gmChatCharacterId: string | null,
-    streamOutcome: StreamAccumulationResult,
-    rpgEvent: MessageRpgEvent | null,
-    sendEvent: (streamEvent: SseStreamEvent) => void,
-  ): Promise<void> {
-    const resolvedStatus: 'valid' | 'incomplete' =
-      streamOutcome.finishReason === 'stop' ? 'valid' : 'incomplete';
-
-    if (
-      preparedContext.streamMode === 'continue' &&
-      preparedContext.incompleteMessage
-    ) {
-      const updatedMessage = await this.messageRepository.appendContinuedMessage(
-        preparedContext.incompleteMessage,
-        {
-          appendedContent: streamOutcome.generatedText,
-          status:
-            streamOutcome.generatedText.length === 0
-              ? 'incomplete'
-              : resolvedStatus,
-          providerModelId:
-            streamOutcome.usageMetrics?.providerModelId ??
-            preparedContext.modelEntry.providerModelId,
-          promptTokens: streamOutcome.usageMetrics?.promptTokens ?? null,
-          completionTokens: streamOutcome.usageMetrics?.completionTokens ?? null,
-          estimatedCostUsd: streamOutcome.usageMetrics?.estimatedCostUsd ?? null,
-        },
-      );
-
-      sendEvent({
-        event: 'done',
-        payload: {
-          messageId: updatedMessage.id,
-          status: updatedMessage.status as 'valid' | 'incomplete',
-          chatCharacterId: updatedMessage.chatCharacterId,
-          finishReason: streamOutcome.finishReason,
-        },
-      });
-      return;
-    }
-
-    if (
-      streamOutcome.finishReason === 'aborted' &&
-      streamOutcome.generatedText.length === 0
-    ) {
-      sendEvent({
-        event: 'done',
-        payload: {
-          messageId: '',
-          status: 'incomplete',
-          chatCharacterId: gmChatCharacterId,
-          finishReason: 'aborted',
-        },
-      });
-      return;
-    }
-
-    const savedMessage = await this.messageRepository.insertNextMessage({
-      chatId: preparedContext.chat.id,
-      chatCharacterId: gmChatCharacterId,
-      senderRole: 'assistant',
-      content: streamOutcome.generatedText,
-      status: resolvedStatus,
-      providerModelId:
-        streamOutcome.usageMetrics?.providerModelId ??
-        preparedContext.modelEntry.providerModelId,
-      promptTokens: streamOutcome.usageMetrics?.promptTokens ?? null,
-      completionTokens: streamOutcome.usageMetrics?.completionTokens ?? null,
-      estimatedCostUsd: streamOutcome.usageMetrics?.estimatedCostUsd ?? null,
-      rpgEvent,
-    });
-
-    sendEvent({
-      event: 'done',
-      payload: {
-        messageId: savedMessage.id,
-        status: resolvedStatus,
-        chatCharacterId: savedMessage.chatCharacterId,
-        finishReason: streamOutcome.finishReason,
-      },
-    });
-  }
-
-  private async persistFailureAndEmitError(
-    preparedContext: PreparedRoleplayTurnContext,
-    caughtError: unknown,
-    sendEvent: (streamEvent: SseStreamEvent) => void,
-  ): Promise<void> {
-    const errorCode =
-      caughtError instanceof DomainException
-        ? caughtError.code
-        : 'provider_error';
-    const userMessage =
-      caughtError instanceof DomainException
-        ? caughtError.userMessage
-        : 'El proveedor de IA devolvió un error inesperado.';
-    const retryable =
-      caughtError instanceof DomainException ? caughtError.retryable : true;
-
-    let failedMessageId: string | undefined;
-    if (preparedContext.streamMode === 'new') {
-      const failedMessage = await this.messageRepository.insertNextMessage({
-        chatId: preparedContext.chat.id,
-        senderRole: 'assistant',
-        content: '',
-        status: 'failed',
-        providerModelId: preparedContext.modelEntry.providerModelId,
-      });
-      failedMessageId = failedMessage.id;
-    }
-
-    sendEvent({
-      event: 'error',
-      payload: {
-        code: errorCode,
-        retryable,
-        message: userMessage,
-        ...(failedMessageId ? { failedMessageId } : {}),
-      },
-    });
-  }
-
-  private mapCreatedChat(chat: Chat, linkedCharacters: ChatCharacter[]) {
-    return {
-      id: chat.id,
-      userId: chat.userId,
-      personaId: chat.personaId,
-      personaSnapshot: chat.personaSnapshot,
-      title: chat.title,
-      mode: chat.mode,
-      activeProvider: chat.activeProvider,
-      activeModelKey: chat.activeModelKey,
-      maxOutputTokens: chat.maxOutputTokens,
-      diceBiasMode: chat.diceBiasMode,
-      lastActivityAt: chat.lastActivityAt.toISOString(),
-      createdAt: chat.createdAt.toISOString(),
-      updatedAt: chat.updatedAt.toISOString(),
-      characters: linkedCharacters.map((link) => ({
-        id: link.id,
-        characterId: link.characterId,
-        name: link.character.name,
-        avatarUrl: resolveAvatarUrl(
-          link.character.avatarSource,
-          link.character.avatarReference,
-        ),
-        status: link.character.status,
-        roleInChat: link.roleInChat,
-        isActiveInScene: link.isActiveInScene,
-        localNotes: link.localNotes,
-      })),
     };
   }
 }

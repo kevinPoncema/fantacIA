@@ -27,10 +27,7 @@ import {
   GameStateService,
   type GameStateView,
 } from '../services/game-state.service';
-import {
-  RoleplayTurnService,
-  type PreparedRoleplayTurnContext,
-} from '../services/roleplay-turn.service';
+import { RoleplayTurnService } from '../services/roleplay-turn.service';
 
 @Controller('roleplay/chats')
 export class RoleplayController {
@@ -80,60 +77,60 @@ export class RoleplayController {
   }
 
   @Post(':chatId/turns/stream')
-  async streamTurn(
+  streamTurn(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Body() dto: ExecuteRoleplayTurnDto,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext = await this.roleplayTurnService.prepareNewTurn(
+    return this.roleplayTurnService.streamNewTurn(
       currentUser.userId,
       chatId,
       dto.content,
       dto.rollToken,
+      () => openSseStreamSession(response),
     );
-    await this.pipeTurnStream(preparedContext, response);
   }
 
   @Post(':chatId/turns/retry/stream')
-  async retryTurnStream(
+  retryTurnStream(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Body() dto: RetryRoleplayTurnDto,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext = await this.roleplayTurnService.prepareRetryTurn(
+    return this.roleplayTurnService.streamRetryTurn(
       currentUser.userId,
       chatId,
       dto?.rollToken,
+      () => openSseStreamSession(response),
     );
-    await this.pipeTurnStream(preparedContext, response);
   }
 
   @Post(':chatId/turns/regenerate/stream')
-  async regenerateTurnStream(
+  regenerateTurnStream(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext = await this.roleplayTurnService.prepareRegenerateTurn(
+    return this.roleplayTurnService.streamRegenerateTurn(
       currentUser.userId,
       chatId,
+      () => openSseStreamSession(response),
     );
-    await this.pipeTurnStream(preparedContext, response);
   }
 
   @Post(':chatId/turns/continue/stream')
-  async continueTurnStream(
+  continueTurnStream(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext = await this.roleplayTurnService.prepareContinueTurn(
+    return this.roleplayTurnService.streamContinueTurn(
       currentUser.userId,
       chatId,
+      () => openSseStreamSession(response),
     );
-    await this.pipeTurnStream(preparedContext, response);
   }
 
   @Patch(':chatId/turns/last-user')
@@ -147,21 +144,5 @@ export class RoleplayController {
       chatId,
       dto,
     );
-  }
-
-  private async pipeTurnStream(
-    preparedContext: PreparedRoleplayTurnContext,
-    response: Response,
-  ): Promise<void> {
-    const sseSession = openSseStreamSession(response);
-    try {
-      await this.roleplayTurnService.executePreparedTurn(
-        preparedContext,
-        sseSession.sendEvent,
-        sseSession.abortSignal,
-      );
-    } finally {
-      sseSession.close();
-    }
   }
 }

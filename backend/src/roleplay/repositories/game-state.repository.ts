@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import type { AiProvider } from '../../ai/catalogs/ai-provider.types';
 import { ChatCharacter } from '../../shared/entities/chat-character.entity';
 import { Chat } from '../../shared/entities/chat.entity';
@@ -36,6 +36,17 @@ export interface CreateRoleplayBundleInput {
   participants: CreateChatParticipantInput[];
   welcomeMessageContent: string | null;
   initialGameState: MutableGameStateFields;
+}
+
+export interface InvalidateAndRestoreTurnInput {
+  chatId: string;
+  displacedMessageIds: string[];
+  shouldRestoreSnapshot: boolean;
+  expectedTurnUserSequence: number;
+}
+
+export interface EditUserTurnAndRestoreInput extends InvalidateAndRestoreTurnInput {
+  newUserContent: string;
 }
 
 @Injectable()
@@ -170,35 +181,146 @@ export class GameStateRepository {
     });
   }
 
-  async restoreFromPreviousSnapshot(chatId: string): Promise<GameState | null> {
+  async restoreFromPreviousSnapshot(
+    chatId: string,
+    expectedTurnUserSequence?: number,
+  ): Promise<GameState | null> {
+    return this.dataSource.transaction(async (entityManager) =>
+      this.restoreSnapshotInTransaction(
+        entityManager,
+        chatId,
+        expectedTurnUserSequence,
+      ),
+    );
+  }
+
+  async invalidateMessagesAndRestoreSnapshot(
+    input: InvalidateAndRestoreTurnInput,
+  ): Promise<GameState | null> {
     return this.dataSource.transaction(async (entityManager) => {
-      const currentState = await entityManager.findOne(GameState, {
-        where: { chatId },
-      });
-      if (!currentState) {
-        return null;
+      if (input.displacedMessageIds.length > 0) {
+        await entityManager.update(
+          Message,
+          { id: In(input.displacedMessageIds) },
+          { status: 'invalidated' },
+        );
       }
 
-      const snapshot = currentState.previousTurnSnapshot;
-      if (!snapshot) {
-        return currentState;
+      if (input.shouldRestoreSnapshot) {
+        return this.restoreSnapshotInTransaction(
+          entityManager,
+          input.chatId,
+          input.expectedTurnUserSequence,
+        );
       }
+
+      return entityManager.findOne(GameState, {
+        where: { chatId: input.chatId },
+      });
+    });
+  }
+
+  async invalidateReplaceUserTurnAndRestoreSnapshot(
+    input: EditUserTurnAndRestoreInput,
+  ): Promise<{ replacedMessage: Message; gameState: GameState | null }> {
+    return this.dataSource.transaction(async (entityManager) => {
+      await entityManager
+        .createQueryBuilder(Chat, 'chat')
+        .setLock('pessimistic_write')
+        .where('chat.id = :chatId', { chatId: input.chatId })
+        .getOne();
+
+      if (input.displacedMessageIds.length > 0) {
+        await entityManager.update(
+          Message,
+          { id: In(input.displacedMessageIds) },
+          { status: 'invalidated' },
+        );
+      }
+
+      const maxSequenceRow = await entityManager
+        .createQueryBuilder(Message, 'message')
+        .select('COALESCE(MAX(message.sequence), 0)', 'maxSequence')
+        .where('message.chatId = :chatId', { chatId: input.chatId })
+        .getRawOne<{ maxSequence: string }>();
+
+      const nextSequence = Number(maxSequenceRow?.maxSequence ?? '0') + 1;
+      const replacementEntity = entityManager.create(Message, {
+        chatId: input.chatId,
+        chatCharacterId: null,
+        sequence: nextSequence,
+        senderRole: 'user',
+        content: input.newUserContent,
+        status: 'valid',
+        providerModelId: null,
+        promptTokens: null,
+        completionTokens: null,
+        estimatedCostUsd: null,
+        rpgEvent: null,
+        isSummarized: false,
+      });
+      const replacedMessage = await entityManager.save(Message, replacementEntity);
 
       await entityManager.update(
-        GameState,
-        { chatId },
-        {
-          location: snapshot.location,
-          currentObjective: snapshot.currentObjective,
-          attributes: snapshot.attributes,
-          inventory: snapshot.inventory,
-          npcNotes: snapshot.npcNotes,
-          activeStatuses: snapshot.activeStatuses,
-          previousTurnSnapshot: null,
-        },
+        Chat,
+        { id: input.chatId },
+        { lastActivityAt: new Date() },
       );
 
-      return entityManager.findOne(GameState, { where: { chatId } });
+      const gameState = input.shouldRestoreSnapshot
+        ? await this.restoreSnapshotInTransaction(
+            entityManager,
+            input.chatId,
+            input.expectedTurnUserSequence,
+          )
+        : await entityManager.findOne(GameState, {
+            where: { chatId: input.chatId },
+          });
+
+      return { replacedMessage, gameState };
     });
+  }
+
+  private async restoreSnapshotInTransaction(
+    entityManager: EntityManager,
+    chatId: string,
+    expectedTurnUserSequence?: number,
+  ): Promise<GameState | null> {
+    const currentState = await entityManager.findOne(GameState, {
+      where: { chatId },
+    });
+    if (!currentState) {
+      return null;
+    }
+
+    const snapshot = currentState.previousTurnSnapshot;
+    if (!snapshot) {
+      return currentState;
+    }
+
+    const hasMismatchedTurn =
+      expectedTurnUserSequence !== undefined &&
+      snapshot.turnUserMessageSequence !== undefined &&
+      snapshot.turnUserMessageSequence !== null &&
+      snapshot.turnUserMessageSequence !== expectedTurnUserSequence;
+    if (hasMismatchedTurn) {
+      return currentState;
+    }
+
+    await entityManager.update(
+      GameState,
+      { chatId },
+      {
+        location: snapshot.location,
+        currentObjective: snapshot.currentObjective,
+        attributes: snapshot.attributes,
+        inventory: snapshot.inventory,
+        npcNotes: snapshot.npcNotes,
+        activeStatuses: snapshot.activeStatuses,
+        previousTurnSnapshot: null,
+      },
+    );
+
+    return entityManager.findOne(GameState, { where: { chatId } });
   }
 }

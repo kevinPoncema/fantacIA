@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -210,6 +211,7 @@ export class CreateDiceRollDto {
 export class ExecuteRoleplayTurnDto {
   @IsString({ message: 'El mensaje debe ser texto.' })
   @MinLength(1, { message: 'El mensaje no puede estar vacío.' })
+  @Matches(/\S/, { message: 'El mensaje no puede contener solo espacios.' })
   content: string;
 
   @IsOptional()
@@ -228,5 +230,8 @@ export class RetryRoleplayTurnDto {
 export class EditLastRoleplayUserMessageDto {
   @IsString({ message: 'El mensaje editado debe ser texto.' })
   @MinLength(1, { message: 'El mensaje editado no puede estar vacío.' })
+  @Matches(/\S/, {
+    message: 'El mensaje editado no puede contener solo espacios.',
+  })
   content: string;
 }

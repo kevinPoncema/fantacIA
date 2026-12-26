@@ -7,6 +7,7 @@ import { GameState } from './entities/game-state.entity';
 import { GameStateRepository } from './repositories/game-state.repository';
 import { DiceService } from './services/dice.service';
 import { GameStateService } from './services/game-state.service';
+import { RoleplayStatePatchService } from './services/roleplay-state-patch.service';
 import { RoleplayTurnService } from './services/roleplay-turn.service';
 
 @Module({
@@ -15,6 +16,7 @@ import { RoleplayTurnService } from './services/roleplay-turn.service';
   providers: [
     GameStateRepository,
     GameStateService,
+    RoleplayStatePatchService,
     DiceService,
     RoleplayTurnService,
   ],

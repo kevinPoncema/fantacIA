@@ -35,6 +35,7 @@ export interface GameStatePreviousTurnSnapshot {
   inventory: GameStateInventoryItem[];
   npcNotes: GameStateNpcNote[];
   activeStatuses: string[];
+  turnUserMessageSequence?: number | null;
   capturedAt: string;
 }
 
