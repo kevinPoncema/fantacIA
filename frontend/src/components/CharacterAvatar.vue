@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { apiFetchAuthenticatedBlobUrl } from '@/api/http-client';
 
 const props = withDefaults(
   defineProps<{
@@ -18,13 +19,60 @@ const props = withDefaults(
 );
 
 const hasLoadError = ref(false);
+const resolvedSrc = ref<string | null>(null);
+let allocatedBlobUrl: string | null = null;
+let loadGeneration = 0;
+
+function revokeAllocatedBlobUrl(): void {
+  if (allocatedBlobUrl) {
+    URL.revokeObjectURL(allocatedBlobUrl);
+    allocatedBlobUrl = null;
+  }
+}
+
+async function resolveAvatarSource(rawSrc: string | null | undefined): Promise<void> {
+  const currentGeneration = ++loadGeneration;
+  hasLoadError.value = false;
+  revokeAllocatedBlobUrl();
+
+  if (!rawSrc) {
+    resolvedSrc.value = null;
+    return;
+  }
+
+  if (!rawSrc.startsWith('/api/media/object')) {
+    resolvedSrc.value = rawSrc;
+    return;
+  }
+
+  resolvedSrc.value = null;
+  try {
+    const blobUrl = await apiFetchAuthenticatedBlobUrl(rawSrc);
+    if (currentGeneration !== loadGeneration) {
+      URL.revokeObjectURL(blobUrl);
+      return;
+    }
+    allocatedBlobUrl = blobUrl;
+    resolvedSrc.value = blobUrl;
+  } catch {
+    if (currentGeneration === loadGeneration) {
+      hasLoadError.value = true;
+    }
+  }
+}
 
 watch(
   () => props.src,
-  () => {
-    hasLoadError.value = false;
+  (nextSrc) => {
+    void resolveAvatarSource(nextSrc);
   },
+  { immediate: true },
 );
+
+onBeforeUnmount(() => {
+  loadGeneration++;
+  revokeAllocatedBlobUrl();
+});
 
 const initials = computed(() => {
   const words = props.name.trim().split(/\s+/).filter(Boolean);
@@ -58,8 +106,8 @@ const RING_CLASSES: Record<NonNullable<typeof props.accent>, string> = {
     ]"
   >
     <img
-      v-if="src && !hasLoadError"
-      :src="src"
+      v-if="resolvedSrc && !hasLoadError"
+      :src="resolvedSrc"
       :alt="name"
       class="w-full h-full object-cover"
       loading="lazy"

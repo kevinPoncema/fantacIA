@@ -174,3 +174,26 @@ export async function apiDownloadJson(path: string, fallbackFilename: string): P
   anchor.remove();
   URL.revokeObjectURL(objectUrl);
 }
+
+export async function apiFetchAuthenticatedBlobUrl(path: string): Promise<string> {
+  const response = await fetch(path, {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHeaders({}),
+  });
+
+  if (response.status === 401) {
+    const refreshedToken = await refreshAccessTokenSilently();
+    if (refreshedToken) {
+      return apiFetchAuthenticatedBlobUrl(path);
+    }
+    onSessionExpiredCallback?.();
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
+}
