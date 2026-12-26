@@ -17,6 +17,7 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user.ty
 import { GenerateImageDto, UploadMediaDto } from '../dto/media.dto';
 import {
   MediaService,
+  type GeneratedMediaView,
   type UploadedImageFile,
   type UploadedMediaView,
 } from '../services/media.service';
@@ -48,7 +49,7 @@ export class MediaController {
   generateImage(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Body() dto: GenerateImageDto,
-  ): Promise<never> {
+  ): Promise<GeneratedMediaView> {
     return this.mediaService.generateImage(currentUser.userId, dto);
   }
 

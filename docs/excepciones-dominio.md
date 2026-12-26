@@ -123,7 +123,6 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `MediaNotFoundException` | `media_not_found` | `404` | `false` | No se encontró el archivo solicitado. | El objeto no existe en el bucket S3/MinIO. |
 | `FileTooLargeException` | `file_too_large` | `413` | `false` | El archivo supera el tamaño máximo permitido. | El archivo subido supera `MEDIA_MAX_UPLOAD_MB`. |
 | `UnsupportedMediaTypeException` | `unsupported_media_type` | `415` | `false` | Formato de imagen no soportado. Usa PNG, JPEG o WEBP. | Falta el archivo o su MIME no está permitido. |
-| `ImageGenerationUnsupportedException` | `provider_error` | `502` | `false` | El proveedor seleccionado aún no soporta generación de imágenes. | El adaptador del proveedor aún no implementa `generateImage`. |
 
 ### 3.11 Chats base (`shared/exceptions/chat.exceptions.ts`)
 
@@ -144,9 +143,28 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `CharacterAlreadyInChatException` | `character_already_in_chat` | `409` | `false` | Ese personaje ya está vinculado a este chat. | Se intenta vincular dos veces el mismo `characterId` en un chat. |
 | `ChatCharacterNotFoundException` | `chat_character_not_found` | `404` | `false` | No se encontró el personaje vinculado en esta conversación. | No existe el `chatCharacterId` en ese chat. |
 
+### 3.13 Respaldo JSON (`shared/exceptions/backup.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `UnsupportedSchemaVersionException` | `unsupported_schema_version` | `400` | `false` | La versión del archivo de respaldo no es compatible. | `schemaVersion` distinto de `"1.0"`. |
+| `InvalidBackupPayloadException` | `invalid_backup_payload` | `400` | `false` | El archivo de respaldo JSON no tiene un formato válido. | Estructura raíz o sección `data` inválida al importar. |
+
+### 3.14 Estado de juego de rol (`roleplay/exceptions/game-state.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `GameStateNotFoundException` | `game_state_not_found` | `404` | `false` | No se encontró la ficha de estado de esta partida. | No existe fila `game_states` asociada al chat. |
+
+### 3.15 Tiradas de dado (`roleplay/exceptions/dice-roll.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `InvalidRollTokenException` | `invalid_roll_token` | `400` | `false` | La tirada de dado expiró o no es válida. | Firma HMAC inválida, token expirado o perteneciente a otro chat/usuario. |
+
 ---
 
-## 4. Archivos planificados por entidad o función lógica (se agregarán en cada fase)
+## 4. Índice de archivos activos por módulo
 
 ### `common/exceptions/` *(transversal)*
 - **`crypto.exceptions.ts`** *(activo — ver sección 3.1)*
@@ -165,10 +183,10 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 - **`media.exceptions.ts`** *(activo — ver sección 3.10)*
 - **`chat.exceptions.ts`** *(activo — ver sección 3.11)*
 - **`chat-character.exceptions.ts`** *(activo — ver sección 3.12)*
-- **`backup.exceptions.ts`:** `UnsupportedSchemaVersionException`, `InvalidBackupPayloadException`.
+- **`backup.exceptions.ts`** *(activo — ver sección 3.13)*
 
 ### `roleplay/exceptions/`
-- **`game-state.exceptions.ts`:** excepciones propias de lectura, validación y reversión de `GameState`.
-- **`dice-roll.exceptions.ts`:** `InvalidRollTokenException`.
+- **`game-state.exceptions.ts`** *(activo — ver sección 3.14)*
+- **`dice-roll.exceptions.ts`** *(activo — ver sección 3.15)*
 
-*(Cada archivo se trasladará a la sección 3 "Catálogo activo" únicamente cuando exista implementado en código, manteniendo sincronía exacta con `docs/diseño-api.md`.)*
+*(Mantener este catálogo sincronizado con `docs/diseño-api.md` cada vez que se agregue, modifique o retire una excepción.)*

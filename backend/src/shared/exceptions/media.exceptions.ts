@@ -68,16 +68,3 @@ export class UnsupportedMediaTypeException extends DomainException {
     });
   }
 }
-
-export class ImageGenerationUnsupportedException extends DomainException {
-  constructor() {
-    super({
-      code: 'provider_error',
-      httpStatus: HttpStatus.BAD_GATEWAY,
-      userMessage:
-        'El proveedor seleccionado aún no soporta generación de imágenes.',
-      internalMessage: 'Selected AI provider adapter does not implement generateImage',
-      retryable: false,
-    });
-  }
-}
