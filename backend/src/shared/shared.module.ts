@@ -7,6 +7,7 @@ import { AiModule } from '../ai/ai.module';
 import { AesGcmService } from '../common/crypto/aes-gcm.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AuthController } from './controllers/auth.controller';
+import { BackupController } from './controllers/backup.controller';
 import { CharactersController } from './controllers/characters.controller';
 import { ChatCharactersController } from './controllers/chat-characters.controller';
 import { ChatsController } from './controllers/chats.controller';
@@ -28,6 +29,7 @@ import { Session } from './entities/session.entity';
 import { Tag } from './entities/tag.entity';
 import { User } from './entities/user.entity';
 import { AiCredentialRepository } from './repositories/ai-credential.repository';
+import { BackupRepository } from './repositories/backup.repository';
 import { CharacterRepository } from './repositories/character.repository';
 import { ChatCharacterRepository } from './repositories/chat-character.repository';
 import { ChatRepository } from './repositories/chat.repository';
@@ -39,6 +41,7 @@ import { SessionRepository } from './repositories/session.repository';
 import { TagRepository } from './repositories/tag.repository';
 import { UserRepository } from './repositories/user.repository';
 import { AuthService } from './services/auth.service';
+import { BackupService } from './services/backup.service';
 import { CharacterService } from './services/character.service';
 import { ChatBaseService } from './services/chat-base.service';
 import { ChatGenerationLockService } from './services/chat-generation-lock.service';
@@ -89,6 +92,7 @@ const SHARED_ENTITIES = [
     MediaController,
     ChatsController,
     ChatCharactersController,
+    BackupController,
   ],
   providers: [
     AesGcmService,
@@ -108,6 +112,7 @@ const SHARED_ENTITIES = [
     ChatCharacterRepository,
     MessageRepository,
     MemorySummaryRepository,
+    BackupRepository,
     AuthService,
     SettingsService,
     PersonaService,
@@ -119,6 +124,7 @@ const SHARED_ENTITIES = [
     MediaService,
     ChatBaseService,
     ChatGenerationLockService,
+    BackupService,
   ],
   exports: [
     AiModule,
