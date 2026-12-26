@@ -56,7 +56,7 @@ services:
       - fantacia-net
 
   minio:
-    image: minio/minio:latest
+    image: ghcr.io/coollabsio/minio:latest
     container_name: fantacia-minio
     profiles:
       - s3
@@ -70,6 +70,33 @@ services:
       - "127.0.0.1:9001:9001"
     volumes:
       - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - fantacia-net
+
+  minio-init:
+    image: ghcr.io/coollabsio/minio:latest
+    container_name: fantacia-minio-init
+    profiles:
+      - s3
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-fantacia-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 \"$$S3_ACCESS_KEY\" \"$$S3_SECRET_KEY\" &&
+      mc mb --ignore-existing \"local/$$S3_BUCKET\"
+      "
+    restart: "no"
     networks:
       - fantacia-net
 
