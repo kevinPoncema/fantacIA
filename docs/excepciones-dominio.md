@@ -77,6 +77,12 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `InvalidProviderException` | `invalid_provider` | `400` | `false` | El proveedor seleccionado no es válido. | El parámetro `provider` no existe en `MODEL_CATALOG_REGISTRY`. |
 | `InvalidModelForProviderException` | `invalid_model_for_provider` | `400` | `false` | El modelo elegido no pertenece o no está activo para ese proveedor. | `modelKey` no existe o tiene `isActive: false` para el proveedor indicado. |
+| `ProviderApiKeyMissingException` | `missing_api_key` | `400` | `false` | Debes configurar una API key activa para usar este proveedor. | Se invoca `AiService` o `OpenRouterAdapter` para un proveedor que requiere API key sin clave descifrada. |
+| `ProviderAuthFailedException` | `provider_auth_failed` | `502` | `false` | El proveedor rechazó tu API key. Revisa tu configuración. | El proveedor remoto responde HTTP `401` o `403`. |
+| `InsufficientCreditsException` | `insufficient_credits` | `402` | `true` | Saldo insuficiente en el proveedor de IA. | El proveedor remoto responde HTTP `402`. |
+| `RateLimitedException` | `rate_limited` | `429` | `true` | Demasiadas solicitudes al proveedor. Intenta de nuevo en unos segundos. | El proveedor remoto responde HTTP `429`. |
+| `ProviderErrorException` | `provider_error` | `502` | `true` | El proveedor de IA devolvió un error inesperado. | Respuesta HTTP no exitosa, cuerpo vacío o fallo de red en OpenRouter/Ollama (sanitizado sin exponer claves ni cabeceras). |
+| `OllamaUnreachableException` | `ollama_unreachable` | `503` | `true` | No fue posible conectar con el servidor local de Ollama. | Fallo de red o timeout al intentar invocar inferencia contra `OLLAMA_BASE_URL`. |
 
 ---
 
@@ -86,7 +92,7 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 - **`crypto.exceptions.ts`** *(activo — ver sección 3.1)*
 
 ### `ai/exceptions/`
-- **`ai-provider.exceptions.ts`** *(activo — ver sección 3.5; se ampliará en Fase 3 con `ProviderAuthFailedException`, `InsufficientCreditsException`, `RateLimitedException`, `ProviderErrorException`, `OllamaUnreachableException`)*
+- **`ai-provider.exceptions.ts`** *(activo — ver sección 3.5)*
 
 ### `shared/exceptions/`
 - **`user.exceptions.ts`** *(activo — ver sección 3.2)*

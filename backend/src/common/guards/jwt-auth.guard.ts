@@ -1,9 +1,11 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { InvalidOrExpiredSessionException } from '../../shared/exceptions/session.exceptions';
 import { SessionRepository } from '../../shared/repositories/session.repository';
+import { IS_PUBLIC_ROUTE_KEY } from '../decorators/public.decorator';
 import type {
   AccessTokenPayload,
   AuthenticatedUser,
@@ -16,12 +18,21 @@ export interface AuthenticatedRequest extends Request {
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
+    private readonly reflector: Reflector,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly sessionRepository: SessionRepository,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublicRoute = this.reflector.getAllAndOverride<boolean>(
+      IS_PUBLIC_ROUTE_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (isPublicRoute) {
+      return true;
+    }
+
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const accessToken = this.extractBearerToken(request);
     const verifiedPayload = await this.verifyAccessToken(accessToken);

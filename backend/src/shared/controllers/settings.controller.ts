@@ -8,10 +8,8 @@ import {
   Param,
   Patch,
   Put,
-  UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import {
   UpdateCredentialPreferencesDto,
@@ -24,7 +22,6 @@ import {
 } from '../services/settings.service';
 
 @Controller('settings')
-@UseGuards(JwtAuthGuard)
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 

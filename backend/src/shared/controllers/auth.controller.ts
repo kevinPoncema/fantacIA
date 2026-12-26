@@ -11,12 +11,11 @@ import {
   Post,
   Req,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Public } from '../../common/decorators/public.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { LoginDto, RegisterDto, UpdateProfileDto } from '../dto/auth.dto';
 import {
@@ -53,6 +52,7 @@ export class AuthController {
       this.configService.get<string>('NODE_ENV', 'development') === 'production';
   }
 
+  @Public()
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(
@@ -74,6 +74,7 @@ export class AuthController {
     };
   }
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -95,6 +96,7 @@ export class AuthController {
     };
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -120,7 +122,6 @@ export class AuthController {
   }
 
   @Post('logout')
-  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(
     @CurrentUser() currentUser: AuthenticatedUser,
@@ -131,13 +132,11 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(JwtAuthGuard)
   getProfile(@CurrentUser() currentUser: AuthenticatedUser): Promise<PublicUserView> {
     return this.authService.getCurrentUser(currentUser.userId);
   }
 
   @Patch('me')
-  @UseGuards(JwtAuthGuard)
   updateProfile(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Body() dto: UpdateProfileDto,
@@ -146,7 +145,6 @@ export class AuthController {
   }
 
   @Get('sessions')
-  @UseGuards(JwtAuthGuard)
   listSessions(
     @CurrentUser() currentUser: AuthenticatedUser,
   ): Promise<{ items: SessionView[] }> {
@@ -154,7 +152,6 @@ export class AuthController {
   }
 
   @Delete('sessions/:sessionId')
-  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   revokeSession(
     @CurrentUser() currentUser: AuthenticatedUser,
