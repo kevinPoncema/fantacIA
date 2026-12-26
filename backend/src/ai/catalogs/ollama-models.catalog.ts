@@ -5,6 +5,7 @@ export const OLLAMA_MODELS_CATALOG: Readonly<Record<string, AiModelCatalogEntry>
     modelKey: 'qwen-9b-local',
     displayName: 'Qwen 3.5 9B Local',
     providerModelId: 'qwen3.5:9b',
+    modality: 'chat',
     requiresApiKey: false,
     supportsStructuredJson: true,
     contextWindowTokens: 256_000,

@@ -10,6 +10,7 @@ import type {
 } from '../adapters/ai-provider.interface';
 import type {
   AiModelCatalogEntry,
+  AiModelModality,
   AiProvider,
   AiProviderDefinition,
   ImageStyleCatalogEntry,
@@ -22,8 +23,6 @@ import {
   ProviderApiKeyMissingException,
   ProviderErrorException,
 } from '../exceptions/ai-provider.exceptions';
-
-const SUPPORTED_PROVIDERS: readonly AiProvider[] = ['openrouter', 'ollama'];
 
 export interface CatalogModelView {
   modelKey: string;
@@ -54,14 +53,23 @@ export interface ProviderModelsResponseView {
 export interface ListModelsOptions {
   includeInactive?: boolean;
   structuredJsonOnly?: boolean;
+  modality?: AiModelModality;
 }
 
 @Injectable()
 export class AiService {
   constructor(private readonly adapterFactory: AiAdapterFactory) {}
 
+  getSupportedProviders(): AiProvider[] {
+    return Object.keys(MODEL_CATALOG_REGISTRY) as AiProvider[];
+  }
+
+  getProviderDefinition(rawProvider: string): AiProviderDefinition {
+    return this.resolveProviderDefinition(rawProvider);
+  }
+
   getCatalog(): AiCatalogResponseView {
-    const providers = SUPPORTED_PROVIDERS.map((provider) => {
+    const providers = this.getSupportedProviders().map((provider) => {
       const definition = MODEL_CATALOG_REGISTRY[provider];
       return {
         provider: definition.provider,
@@ -70,6 +78,7 @@ export class AiService {
         models: this.filterAndMapModels(definition, {
           includeInactive: false,
           structuredJsonOnly: false,
+          modality: 'chat',
         }),
       };
     });
@@ -87,7 +96,10 @@ export class AiService {
     const providerDefinition = this.resolveProviderDefinition(rawProvider);
     return {
       provider: providerDefinition.provider,
-      models: this.filterAndMapModels(providerDefinition, options),
+      models: this.filterAndMapModels(providerDefinition, {
+        ...options,
+        modality: options.modality ?? 'chat',
+      }),
     };
   }
 
@@ -95,14 +107,35 @@ export class AiService {
     rawProvider: string,
     rawModelKey: string,
   ): AiModelCatalogEntry {
-    const providerDefinition = this.resolveProviderDefinition(rawProvider);
-    const modelEntry = providerDefinition.models[rawModelKey];
+    return this.resolveActiveModelByModality(rawProvider, rawModelKey, 'chat');
+  }
 
-    if (!modelEntry || !modelEntry.isActive) {
-      throw new InvalidModelForProviderException();
+  resolveActiveImageModel(
+    rawProvider: string,
+    rawModelKey: string,
+  ): AiModelCatalogEntry {
+    return this.resolveActiveModelByModality(rawProvider, rawModelKey, 'image');
+  }
+
+  resolveInternalTaskModel(
+    provider: AiProvider,
+    fallbackModelKey: string,
+  ): AiModelCatalogEntry {
+    const providerDefinition = this.resolveProviderDefinition(provider);
+    const preferredKey = providerDefinition.internalTaskModelKey;
+
+    if (preferredKey) {
+      const preferredEntry = providerDefinition.models[preferredKey];
+      if (
+        preferredEntry &&
+        preferredEntry.isActive &&
+        preferredEntry.modality === 'chat'
+      ) {
+        return preferredEntry;
+      }
     }
 
-    return modelEntry;
+    return this.resolveActiveModel(provider, fallbackModelKey);
   }
 
   async checkOllamaHealth(): Promise<AiHealthStatus> {
@@ -152,8 +185,28 @@ export class AiService {
     return adapter.generateImage(request);
   }
 
+  private resolveActiveModelByModality(
+    rawProvider: string,
+    rawModelKey: string,
+    expectedModality: AiModelModality,
+  ): AiModelCatalogEntry {
+    const providerDefinition = this.resolveProviderDefinition(rawProvider);
+    const modelEntry = providerDefinition.models[rawModelKey];
+
+    if (
+      !modelEntry ||
+      !modelEntry.isActive ||
+      modelEntry.modality !== expectedModality
+    ) {
+      throw new InvalidModelForProviderException();
+    }
+
+    return modelEntry;
+  }
+
   private resolveProviderDefinition(rawProvider: string): AiProviderDefinition {
-    if (!SUPPORTED_PROVIDERS.includes(rawProvider as AiProvider)) {
+    const supportedProviders = this.getSupportedProviders();
+    if (!supportedProviders.includes(rawProvider as AiProvider)) {
       throw new InvalidProviderException();
     }
     return MODEL_CATALOG_REGISTRY[rawProvider as AiProvider];
@@ -177,8 +230,10 @@ export class AiService {
   ): CatalogModelView[] {
     const includeInactive = options.includeInactive ?? false;
     const structuredJsonOnly = options.structuredJsonOnly ?? false;
+    const modality = options.modality;
 
     return Object.values(providerDefinition.models)
+      .filter((modelEntry) => !modality || modelEntry.modality === modality)
       .filter((modelEntry) => includeInactive || modelEntry.isActive)
       .filter(
         (modelEntry) => !structuredJsonOnly || modelEntry.supportsStructuredJson,

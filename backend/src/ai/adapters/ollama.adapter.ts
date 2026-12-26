@@ -10,30 +10,21 @@ import type {
   AiHealthStatus,
   AiProviderAdapter,
   AiStreamChunk,
-  AiUsageMetrics,
 } from './ai-provider.interface';
+import {
+  buildOpenAiChatRequestBody,
+  fetchWithConnectTimeout,
+  mapOpenAiCompletionResult,
+  parseJsonResponse,
+  type OpenAiCompatibleCompletionResponse,
+} from './openai-compatible.helper';
 import { parseOpenAiSseStream } from './openai-sse-stream.helper';
 
 const DEFAULT_OLLAMA_BASE_URL = 'http://host.docker.internal:11434/v1';
-const OLLAMA_CHAT_TIMEOUT_MS = 120_000;
+const OLLAMA_CONNECT_TIMEOUT_MS = 120_000;
+const OLLAMA_CHUNK_TIMEOUT_MS = 120_000;
 const OLLAMA_HEALTH_TIMEOUT_MS = 5_000;
 const LOCAL_COST_USD = '0.00000000';
-
-interface OllamaCompletionChoice {
-  message?: {
-    content?: string | null;
-  };
-  finish_reason?: string | null;
-}
-
-interface OllamaCompletionResponse {
-  model?: string;
-  choices?: OllamaCompletionChoice[];
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-  } | null;
-}
 
 interface OllamaTagsResponse {
   models?: Array<{
@@ -57,7 +48,17 @@ export class OllamaAdapter implements AiProviderAdapter {
   }
 
   async *streamChat(request: AiCompletionRequest): AsyncGenerator<AiStreamChunk> {
-    const response = await this.sendChatRequest(request, true);
+    if (request.abortSignal?.aborted) {
+      yield { type: 'done', finishReason: 'aborted' };
+      return;
+    }
+
+    const response = await this.sendChatRequestForStream(request);
+    if (!response) {
+      yield { type: 'done', finishReason: 'aborted' };
+      return;
+    }
+
     if (!response.body) {
       throw new ProviderErrorException('Ollama returned an empty stream body');
     }
@@ -67,13 +68,23 @@ export class OllamaAdapter implements AiProviderAdapter {
       defaultProviderModelId: request.providerModelId,
       defaultCostUsd: LOCAL_COST_USD,
       abortSignal: request.abortSignal,
+      chunkTimeoutMs: OLLAMA_CHUNK_TIMEOUT_MS,
+      createStreamError: () => new OllamaUnreachableException(),
     });
   }
 
   async completeText(request: AiCompletionRequest): Promise<AiCompletionResult> {
     const response = await this.sendChatRequest(request, false);
-    const parsedResponse = (await response.json()) as OllamaCompletionResponse;
-    return this.mapCompletionResult(parsedResponse, request.providerModelId);
+    const parsedResponse =
+      await parseJsonResponse<OpenAiCompatibleCompletionResponse>(
+        response,
+        'Ollama completion',
+      );
+    return mapOpenAiCompletionResult(
+      parsedResponse,
+      request.providerModelId,
+      LOCAL_COST_USD,
+    );
   }
 
   async checkHealth(): Promise<AiHealthStatus> {
@@ -84,24 +95,40 @@ export class OllamaAdapter implements AiProviderAdapter {
       return this.buildUnreachableHealthStatus(checkedAt);
     }
 
-    const tagsPayload = (await response.json()) as OllamaTagsResponse;
-    return {
-      provider: this.provider,
-      isReachable: true,
-      installedModelIds: this.extractInstalledModelIds(tagsPayload),
-      checkedAt,
-    };
+    try {
+      const tagsPayload = (await response.json()) as OllamaTagsResponse;
+      return {
+        provider: this.provider,
+        isReachable: true,
+        installedModelIds: this.extractInstalledModelIds(tagsPayload),
+        checkedAt,
+      };
+    } catch {
+      return this.buildUnreachableHealthStatus(checkedAt);
+    }
+  }
+
+  private async sendChatRequestForStream(
+    request: AiCompletionRequest,
+  ): Promise<Response | null> {
+    try {
+      return await this.sendChatRequest(request, true);
+    } catch (caughtError: unknown) {
+      if (request.abortSignal?.aborted) {
+        return null;
+      }
+      throw caughtError;
+    }
   }
 
   private async sendChatRequest(
     request: AiCompletionRequest,
     shouldStream: boolean,
   ): Promise<Response> {
-    const requestSignal = this.buildRequestSignal(request.abortSignal);
-    const requestBody = this.buildRequestBody(request, shouldStream);
+    const requestBody = buildOpenAiChatRequestBody(request, shouldStream);
     const response = await this.executeChatHttpRequest(
       requestBody,
-      requestSignal,
+      request.abortSignal,
     );
 
     if (!response.ok) {
@@ -115,15 +142,19 @@ export class OllamaAdapter implements AiProviderAdapter {
 
   private async executeChatHttpRequest(
     requestBody: Record<string, unknown>,
-    requestSignal: AbortSignal,
+    callerAbortSignal?: AbortSignal,
   ): Promise<Response> {
     try {
-      return await fetch(`${this.normalizedBaseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-        signal: requestSignal,
-      });
+      return await fetchWithConnectTimeout(
+        `${this.normalizedBaseUrl}/chat/completions`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
+        },
+        OLLAMA_CONNECT_TIMEOUT_MS,
+        callerAbortSignal,
+      );
     } catch {
       throw new OllamaUnreachableException();
     }
@@ -138,67 +169,6 @@ export class OllamaAdapter implements AiProviderAdapter {
     } catch {
       return null;
     }
-  }
-
-  private buildRequestBody(
-    request: AiCompletionRequest,
-    shouldStream: boolean,
-  ): Record<string, unknown> {
-    return {
-      model: request.providerModelId,
-      messages: request.messages,
-      max_tokens: request.maxOutputTokens,
-      stream: shouldStream,
-      ...(shouldStream ? { stream_options: { include_usage: true } } : {}),
-      ...(request.temperature !== undefined
-        ? { temperature: request.temperature }
-        : {}),
-      ...(request.responseFormatJson
-        ? { response_format: { type: 'json_object' } }
-        : {}),
-    };
-  }
-
-  private buildRequestSignal(callerAbortSignal?: AbortSignal): AbortSignal {
-    const timeoutSignal = AbortSignal.timeout(OLLAMA_CHAT_TIMEOUT_MS);
-    if (!callerAbortSignal) {
-      return timeoutSignal;
-    }
-    return AbortSignal.any([callerAbortSignal, timeoutSignal]);
-  }
-
-  private mapCompletionResult(
-    parsedResponse: OllamaCompletionResponse,
-    defaultProviderModelId: string,
-  ): AiCompletionResult {
-    const primaryChoice = parsedResponse.choices?.[0];
-
-    return {
-      content: primaryChoice?.message?.content ?? '',
-      usage: this.extractUsageMetrics(parsedResponse, defaultProviderModelId),
-      finishReason:
-        primaryChoice?.finish_reason === 'length' ? 'length' : 'stop',
-    };
-  }
-
-  private extractUsageMetrics(
-    parsedResponse: OllamaCompletionResponse,
-    defaultProviderModelId: string,
-  ): AiUsageMetrics {
-    const rawUsage = parsedResponse.usage;
-
-    return {
-      providerModelId: parsedResponse.model ?? defaultProviderModelId,
-      promptTokens:
-        typeof rawUsage?.prompt_tokens === 'number'
-          ? rawUsage.prompt_tokens
-          : null,
-      completionTokens:
-        typeof rawUsage?.completion_tokens === 'number'
-          ? rawUsage.completion_tokens
-          : null,
-      estimatedCostUsd: LOCAL_COST_USD,
-    };
   }
 
   private extractInstalledModelIds(tagsPayload: OllamaTagsResponse): string[] {

@@ -1,3 +1,5 @@
+import { DomainException } from '../../common/exceptions/domain.exception';
+import { ProviderErrorException } from '../exceptions/ai-provider.exceptions';
 import type { AiStreamChunk } from './ai-provider.interface';
 
 interface OpenAiSseDeltaChoice {
@@ -29,6 +31,8 @@ export interface ParseOpenAiSseOptions {
   defaultProviderModelId: string;
   defaultCostUsd: string | null;
   abortSignal?: AbortSignal;
+  chunkTimeoutMs?: number;
+  createStreamError?: (caughtError: unknown) => DomainException;
 }
 
 export function formatCostUsd(
@@ -38,8 +42,14 @@ export function formatCostUsd(
   if (typeof rawCost === 'number' && Number.isFinite(rawCost) && rawCost >= 0) {
     return rawCost.toFixed(8);
   }
-  if (typeof rawCost === 'string' && /^\d+(\.\d+)?$/.test(rawCost.trim())) {
-    return Number(rawCost.trim()).toFixed(8);
+  if (typeof rawCost === 'string') {
+    const trimmed = rawCost.trim();
+    if (trimmed.length > 0) {
+      const parsedCost = Number(trimmed);
+      if (Number.isFinite(parsedCost) && parsedCost >= 0) {
+        return parsedCost.toFixed(8);
+      }
+    }
   }
   return defaultCostUsd;
 }
@@ -155,6 +165,48 @@ function buildFinalDoneChunk(abortSignal?: AbortSignal): AiStreamChunk {
   };
 }
 
+async function readChunkWithInactivityTimeout(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  chunkTimeoutMs: number | undefined,
+  createStreamError: ((caughtError: unknown) => DomainException) | undefined,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (!chunkTimeoutMs || chunkTimeoutMs <= 0) {
+    return reader.read();
+  }
+
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      void reader.cancel().catch(() => undefined);
+      const timeoutError = createStreamError
+        ? createStreamError('Stream inactivity timeout')
+        : new ProviderErrorException('AI stream inactivity timeout');
+      reject(timeoutError);
+    }, chunkTimeoutMs);
+  });
+
+  try {
+    return await Promise.race([reader.read(), timeoutPromise]);
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
+function translateStreamError(
+  caughtError: unknown,
+  createStreamError?: (caughtError: unknown) => DomainException,
+): DomainException {
+  if (caughtError instanceof DomainException) {
+    return caughtError;
+  }
+  if (createStreamError) {
+    return createStreamError(caughtError);
+  }
+  return new ProviderErrorException('AI stream failed unexpectedly');
+}
+
 export async function* parseOpenAiSseStream(
   options: ParseOpenAiSseOptions,
 ): AsyncGenerator<AiStreamChunk> {
@@ -171,11 +223,16 @@ export async function* parseOpenAiSseStream(
   try {
     while (true) {
       if (options.abortSignal?.aborted) {
+        await reader.cancel().catch(() => undefined);
         yield { type: 'done', finishReason: 'aborted' };
         return;
       }
 
-      const readResult = await reader.read();
+      const readResult = await readChunkWithInactivityTimeout(
+        reader,
+        options.chunkTimeoutMs,
+        options.createStreamError,
+      );
       if (readResult.done) {
         break;
       }
@@ -192,7 +249,12 @@ export async function* parseOpenAiSseStream(
       yield* parsedChunks;
     }
 
-    const trailingChunks = parseSseLine(bufferedText, parseContext);
+    bufferedText += textDecoder.decode();
+    const { completeLines, remainingText } = splitBufferedLines(bufferedText);
+    const trailingChunks = [
+      ...parseLinesBatch(completeLines, parseContext),
+      ...parseSseLine(remainingText, parseContext),
+    ];
     hasEmittedDone =
       hasEmittedDone ||
       trailingChunks.some((streamChunk) => streamChunk.type === 'done');
@@ -204,10 +266,11 @@ export async function* parseOpenAiSseStream(
     }
   } catch (caughtError: unknown) {
     if (options.abortSignal?.aborted) {
+      await reader.cancel().catch(() => undefined);
       yield { type: 'done', finishReason: 'aborted' };
       return;
     }
-    throw caughtError;
+    throw translateStreamError(caughtError, options.createStreamError);
   } finally {
     reader.releaseLock();
   }

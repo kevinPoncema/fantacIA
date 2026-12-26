@@ -15,8 +15,14 @@ import type {
   AiImageGenerationRequest,
   AiProviderAdapter,
   AiStreamChunk,
-  AiUsageMetrics,
 } from './ai-provider.interface';
+import {
+  buildOpenAiChatRequestBody,
+  fetchWithConnectTimeout,
+  mapOpenAiCompletionResult,
+  parseJsonResponse,
+  type OpenAiCompatibleCompletionResponse,
+} from './openai-compatible.helper';
 import {
   formatCostUsd,
   parseOpenAiSseStream,
@@ -25,7 +31,8 @@ import {
 const OPENROUTER_COMPLETIONS_URL =
   'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_IMAGES_URL = 'https://openrouter.ai/api/v1/images';
-const OPENROUTER_TIMEOUT_MS = 60_000;
+const OPENROUTER_CONNECT_TIMEOUT_MS = 60_000;
+const OPENROUTER_CHUNK_TIMEOUT_MS = 60_000;
 const OPENROUTER_IMAGE_TIMEOUT_MS = 90_000;
 
 const HTTP_ERROR_FACTORIES: ReadonlyMap<number, () => DomainException> =
@@ -35,23 +42,6 @@ const HTTP_ERROR_FACTORIES: ReadonlyMap<number, () => DomainException> =
     [402, () => new InsufficientCreditsException()],
     [429, () => new RateLimitedException()],
   ]);
-
-interface OpenRouterCompletionChoice {
-  message?: {
-    content?: string | null;
-  };
-  finish_reason?: string | null;
-}
-
-interface OpenRouterCompletionResponse {
-  model?: string;
-  choices?: OpenRouterCompletionChoice[];
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    cost?: number | string;
-  } | null;
-}
 
 interface OpenRouterImageResponse {
   model?: string;
@@ -77,7 +67,17 @@ export class OpenRouterAdapter implements AiProviderAdapter {
   }
 
   async *streamChat(request: AiCompletionRequest): AsyncGenerator<AiStreamChunk> {
-    const response = await this.sendChatRequest(request, true);
+    if (request.abortSignal?.aborted) {
+      yield { type: 'done', finishReason: 'aborted' };
+      return;
+    }
+
+    const response = await this.sendChatRequestForStream(request);
+    if (!response) {
+      yield { type: 'done', finishReason: 'aborted' };
+      return;
+    }
+
     if (!response.body) {
       throw new ProviderErrorException('OpenRouter returned an empty stream body');
     }
@@ -87,23 +87,30 @@ export class OpenRouterAdapter implements AiProviderAdapter {
       defaultProviderModelId: request.providerModelId,
       defaultCostUsd: null,
       abortSignal: request.abortSignal,
+      chunkTimeoutMs: OPENROUTER_CHUNK_TIMEOUT_MS,
+      createStreamError: () =>
+        new ProviderErrorException('OpenRouter stream interrupted or timed out'),
     });
   }
 
   async completeText(request: AiCompletionRequest): Promise<AiCompletionResult> {
     const response = await this.sendChatRequest(request, false);
-    const parsedResponse = (await response.json()) as OpenRouterCompletionResponse;
-    return this.mapCompletionResult(parsedResponse, request.providerModelId);
+    const parsedResponse =
+      await parseJsonResponse<OpenAiCompatibleCompletionResponse>(
+        response,
+        'OpenRouter completion',
+      );
+    return mapOpenAiCompletionResult(
+      parsedResponse,
+      request.providerModelId,
+      null,
+    );
   }
 
   async generateImage(
     request: AiImageGenerationRequest,
   ): Promise<AiGeneratedImageResult> {
     const decryptedApiKey = this.assertDecryptedApiKey(request.decryptedApiKey);
-    const requestSignal = this.buildRequestSignal(
-      request.abortSignal,
-      OPENROUTER_IMAGE_TIMEOUT_MS,
-    );
     const requestHeaders = this.buildHeaders(decryptedApiKey);
     const requestBody = this.buildImageRequestBody(request);
 
@@ -111,15 +118,32 @@ export class OpenRouterAdapter implements AiProviderAdapter {
       OPENROUTER_IMAGES_URL,
       requestHeaders,
       requestBody,
-      requestSignal,
+      OPENROUTER_IMAGE_TIMEOUT_MS,
+      request.abortSignal,
     );
 
     if (!response.ok) {
       this.throwMappedHttpError(response.status);
     }
 
-    const parsedResponse = (await response.json()) as OpenRouterImageResponse;
+    const parsedResponse = await parseJsonResponse<OpenRouterImageResponse>(
+      response,
+      'OpenRouter image generation',
+    );
     return this.mapGeneratedImageResult(parsedResponse, request.providerModelId);
+  }
+
+  private async sendChatRequestForStream(
+    request: AiCompletionRequest,
+  ): Promise<Response | null> {
+    try {
+      return await this.sendChatRequest(request, true);
+    } catch (caughtError: unknown) {
+      if (request.abortSignal?.aborted) {
+        return null;
+      }
+      throw caughtError;
+    }
   }
 
   private async sendChatRequest(
@@ -127,18 +151,17 @@ export class OpenRouterAdapter implements AiProviderAdapter {
     shouldStream: boolean,
   ): Promise<Response> {
     const decryptedApiKey = this.assertDecryptedApiKey(request.decryptedApiKey);
-    const requestSignal = this.buildRequestSignal(
-      request.abortSignal,
-      OPENROUTER_TIMEOUT_MS,
-    );
     const requestHeaders = this.buildHeaders(decryptedApiKey);
-    const requestBody = this.buildRequestBody(request, shouldStream);
+    const requestBody = buildOpenAiChatRequestBody(request, shouldStream, {
+      provider: { sort: 'price' },
+    });
 
     const response = await this.executeHttpRequest(
       OPENROUTER_COMPLETIONS_URL,
       requestHeaders,
       requestBody,
-      requestSignal,
+      OPENROUTER_CONNECT_TIMEOUT_MS,
+      request.abortSignal,
     );
 
     if (!response.ok) {
@@ -160,15 +183,20 @@ export class OpenRouterAdapter implements AiProviderAdapter {
     targetUrl: string,
     requestHeaders: Record<string, string>,
     requestBody: Record<string, unknown>,
-    requestSignal: AbortSignal,
+    connectTimeoutMs: number,
+    callerAbortSignal?: AbortSignal,
   ): Promise<Response> {
     try {
-      return await fetch(targetUrl, {
-        method: 'POST',
-        headers: requestHeaders,
-        body: JSON.stringify(requestBody),
-        signal: requestSignal,
-      });
+      return await fetchWithConnectTimeout(
+        targetUrl,
+        {
+          method: 'POST',
+          headers: requestHeaders,
+          body: JSON.stringify(requestBody),
+        },
+        connectTimeoutMs,
+        callerAbortSignal,
+      );
     } catch {
       throw new ProviderErrorException('OpenRouter network request failed');
     }
@@ -183,26 +211,6 @@ export class OpenRouterAdapter implements AiProviderAdapter {
     };
   }
 
-  private buildRequestBody(
-    request: AiCompletionRequest,
-    shouldStream: boolean,
-  ): Record<string, unknown> {
-    return {
-      model: request.providerModelId,
-      messages: request.messages,
-      max_tokens: request.maxOutputTokens,
-      stream: shouldStream,
-      provider: { sort: 'price' },
-      ...(shouldStream ? { stream_options: { include_usage: true } } : {}),
-      ...(request.temperature !== undefined
-        ? { temperature: request.temperature }
-        : {}),
-      ...(request.responseFormatJson
-        ? { response_format: { type: 'json_object' } }
-        : {}),
-    };
-  }
-
   private buildImageRequestBody(
     request: AiImageGenerationRequest,
   ): Record<string, unknown> {
@@ -213,51 +221,6 @@ export class OpenRouterAdapter implements AiProviderAdapter {
       ...(request.referenceImageBase64
         ? { input_references: [request.referenceImageBase64] }
         : {}),
-    };
-  }
-
-  private buildRequestSignal(
-    callerAbortSignal: AbortSignal | undefined,
-    timeoutMs: number,
-  ): AbortSignal {
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    if (!callerAbortSignal) {
-      return timeoutSignal;
-    }
-    return AbortSignal.any([callerAbortSignal, timeoutSignal]);
-  }
-
-  private mapCompletionResult(
-    parsedResponse: OpenRouterCompletionResponse,
-    defaultProviderModelId: string,
-  ): AiCompletionResult {
-    const primaryChoice = parsedResponse.choices?.[0];
-
-    return {
-      content: primaryChoice?.message?.content ?? '',
-      usage: this.extractUsageMetrics(parsedResponse, defaultProviderModelId),
-      finishReason:
-        primaryChoice?.finish_reason === 'length' ? 'length' : 'stop',
-    };
-  }
-
-  private extractUsageMetrics(
-    parsedResponse: OpenRouterCompletionResponse,
-    defaultProviderModelId: string,
-  ): AiUsageMetrics {
-    const rawUsage = parsedResponse.usage;
-
-    return {
-      providerModelId: parsedResponse.model ?? defaultProviderModelId,
-      promptTokens:
-        typeof rawUsage?.prompt_tokens === 'number'
-          ? rawUsage.prompt_tokens
-          : null,
-      completionTokens:
-        typeof rawUsage?.completion_tokens === 'number'
-          ? rawUsage.completion_tokens
-          : null,
-      estimatedCostUsd: formatCostUsd(rawUsage?.cost),
     };
   }
 
