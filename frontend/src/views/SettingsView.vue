@@ -12,6 +12,10 @@ const settingsStore = useSettingsStore();
 const catalogStore = useCatalogStore();
 const toastStore = useToastStore();
 
+const profileUsername = ref('');
+const profileAvatarUrl = ref('');
+const isSavingProfile = ref(false);
+
 const openrouterKeyDraft = ref('');
 const openrouterPreferredModel = ref('mimo-v2-6-flash');
 const ollamaPreferredModel = ref('qwen-9b-local');
@@ -25,6 +29,26 @@ const openrouterCred = computed(() => settingsStore.findCredential('openrouter')
 const ollamaCred = computed(() => settingsStore.findCredential('ollama'));
 const openrouterModels = computed(() => catalogStore.getActiveModels('openrouter'));
 const ollamaModels = computed(() => catalogStore.getActiveModels('ollama'));
+
+async function handleSaveProfile(): Promise<void> {
+  const trimmedUsername = profileUsername.value.trim();
+  if (!trimmedUsername) {
+    toastStore.warning('El nombre de usuario no puede estar vacío.');
+    return;
+  }
+  isSavingProfile.value = true;
+  try {
+    await authStore.updateProfile({
+      username: trimmedUsername,
+      avatarUrl: profileAvatarUrl.value.trim() || null,
+    });
+    toastStore.success('Perfil actualizado correctamente.');
+  } catch (error) {
+    toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo actualizar el perfil.');
+  } finally {
+    isSavingProfile.value = false;
+  }
+}
 
 async function handleSaveOpenRouter(): Promise<void> {
   isSavingOpenRouter.value = true;
@@ -139,6 +163,9 @@ onMounted(async () => {
     authStore.loadSessions().catch(() => {}),
   ]);
 
+  profileUsername.value = authStore.user?.username ?? '';
+  profileAvatarUrl.value = authStore.user?.avatarUrl ?? '';
+
   if (openrouterCred.value?.preferredModelKey) {
     openrouterPreferredModel.value = openrouterCred.value.preferredModelKey;
   }
@@ -158,6 +185,46 @@ onMounted(async () => {
         Tus API keys se cifran con <code class="font-mono text-[12px] text-tertiary">AES-256-GCM</code> y nunca se devuelven al navegador.
       </p>
     </header>
+
+    <!-- Profile Card -->
+    <section class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex flex-col gap-4">
+      <div>
+        <h2 class="font-headline text-headline-md text-on-surface">Perfil de usuario</h2>
+        <p class="text-body-sm text-on-surface-variant">Actualiza tu nombre visible y avatar de cuenta.</p>
+      </div>
+
+      <form class="grid grid-cols-1 sm:grid-cols-2 gap-3" @submit.prevent="handleSaveProfile">
+        <div>
+          <label class="block text-label-md text-on-surface-variant mb-1">Nombre de usuario</label>
+          <input
+            v-model="profileUsername"
+            type="text"
+            required
+            minlength="3"
+            maxlength="50"
+            class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
+          />
+        </div>
+        <div>
+          <label class="block text-label-md text-on-surface-variant mb-1">URL de avatar (opcional)</label>
+          <input
+            v-model="profileAvatarUrl"
+            type="url"
+            placeholder="https://cdn.ejemplo.com/avatar.png"
+            class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
+          />
+        </div>
+        <div class="sm:col-span-2 flex justify-end">
+          <button
+            type="submit"
+            class="px-4 py-2 rounded-sm border border-outline-variant bg-surface-container-high hover:bg-surface-bright text-label-md text-on-surface disabled:opacity-50"
+            :disabled="isSavingProfile"
+          >
+            {{ isSavingProfile ? 'Guardando...' : 'Guardar perfil' }}
+          </button>
+        </div>
+      </form>
+    </section>
 
     <!-- OpenRouter Card -->
     <section class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex flex-col gap-4">
