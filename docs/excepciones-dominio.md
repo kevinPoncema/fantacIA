@@ -97,6 +97,8 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `TagSlugAlreadyExistsException` | `tag_slug_already_exists` | `409` | `false` | Ya existe una etiqueta con ese identificador. | Se intenta crear una etiqueta cuyo slug normalizado ya existe. |
 | `TagNotFoundException` | `tag_not_found` | `404` | `false` | No se encontró la etiqueta solicitada. | Se intenta eliminar un `tagId` inexistente. |
 | `InvalidTagIdsException` | `invalid_tag_ids` | `400` | `false` | Una o más etiquetas seleccionadas no existen. | Al crear o editar un personaje se envían `tagIds` inválidos o inexistentes. |
+| `InvalidTagSlugException` | `invalid_tag_slug` | `400` | `false` | El nombre o identificador de la etiqueta debe contener al menos un carácter alfanumérico. | El slug normalizado de una etiqueta nueva resulta vacío. |
+| `TagInUseException` | `tag_in_use` | `403` | `false` | No puedes eliminar una etiqueta asociada a personajes de otros usuarios. | Se intenta eliminar una etiqueta vinculada a personajes creados por otros usuarios. |
 
 ### 3.8 Personajes (`shared/exceptions/character.exceptions.ts`)
 
@@ -119,10 +121,11 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `S3StorageDisabledException` | `s3_storage_disabled` | `403` | `false` | El almacenamiento de archivos y la generación de imágenes están desactivados. | `S3_ENABLED=false` y se intenta subir, leer, generar imagen o usar `avatarSource` `s3_storage`/`ai_generated`. |
 | `CostAcknowledgementRequiredException` | `cost_acknowledgement_required` | `400` | `false` | Debes confirmar el aviso de costos antes de generar una imagen. | `costAcknowledged` no es `true` en `/api/media/generate-image`. |
-| `InvalidObjectPathException` | `invalid_object_path` | `403` | `false` | La ruta del archivo solicitado no es válida. | Path traversal (`..`, `\`, ruta absoluta, byte nulo o prefijo no permitido). |
+| `InvalidObjectPathException` | `invalid_object_path` | `403` | `false` | La ruta del archivo solicitado no es válida. | Path traversal (`..`, `\`, ruta absoluta, byte nulo, prefijo no permitido) o intento de lectura/referencia de archivo privado de otro usuario. |
 | `MediaNotFoundException` | `media_not_found` | `404` | `false` | No se encontró el archivo solicitado. | El objeto no existe en el bucket S3/MinIO. |
 | `FileTooLargeException` | `file_too_large` | `413` | `false` | El archivo supera el tamaño máximo permitido. | El archivo subido supera `MEDIA_MAX_UPLOAD_MB`. |
-| `UnsupportedMediaTypeException` | `unsupported_media_type` | `415` | `false` | Formato de imagen no soportado. Usa PNG, JPEG o WEBP. | Falta el archivo o su MIME no está permitido. |
+| `UnsupportedMediaTypeException` | `unsupported_media_type` | `415` | `false` | Formato de imagen no soportado. Usa PNG, JPEG o WEBP. | Falta el archivo, su MIME no está permitido o los *magic bytes* no coinciden con el formato declarado. |
+| `MediaStorageUnavailableException` | `media_storage_unavailable` | `503` | `true` | El servicio de almacenamiento de archivos no está disponible en este momento. | Fallo de red, autenticación o disponibilidad del servicio S3/MinIO distinto de `404`/`NoSuchKey`. |
 
 ### 3.11 Chats base (`shared/exceptions/chat.exceptions.ts`)
 
@@ -160,7 +163,7 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 
 | Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| `InvalidRollTokenException` | `invalid_roll_token` | `400` | `false` | La tirada de dado expiró o no es válida. | Firma HMAC inválida, token expirado o perteneciente a otro chat/usuario. |
+| `InvalidRollTokenException` | `invalid_roll_token` | `400` | `false` | La tirada de dado expiró o no es válida. | Firma HMAC inválida, token expirado, perteneciente a otro chat/usuario o ya consumido (replay). |
 
 ---
 
