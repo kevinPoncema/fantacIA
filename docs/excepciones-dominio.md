@@ -84,6 +84,61 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `ProviderErrorException` | `provider_error` | `502` | `true` | El proveedor de IA devolvió un error inesperado. | Respuesta HTTP no exitosa, cuerpo vacío o fallo de red en OpenRouter/Ollama (sanitizado sin exponer claves ni cabeceras). |
 | `OllamaUnreachableException` | `ollama_unreachable` | `503` | `true` | No fue posible conectar con el servidor local de Ollama. | Fallo de red o timeout al intentar invocar inferencia contra `OLLAMA_BASE_URL`. |
 
+### 3.6 Personas (`shared/exceptions/persona.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `PersonaNotFoundException` | `persona_not_found` | `404` | `false` | No se encontró el perfil Persona solicitado. | No existe la `Persona` o pertenece a otro usuario. |
+
+### 3.7 Etiquetas (`shared/exceptions/tag.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `TagSlugAlreadyExistsException` | `tag_slug_already_exists` | `409` | `false` | Ya existe una etiqueta con ese identificador. | Se intenta crear una etiqueta cuyo slug normalizado ya existe. |
+| `TagNotFoundException` | `tag_not_found` | `404` | `false` | No se encontró la etiqueta solicitada. | Se intenta eliminar un `tagId` inexistente. |
+| `InvalidTagIdsException` | `invalid_tag_ids` | `400` | `false` | Una o más etiquetas seleccionadas no existen. | Al crear o editar un personaje se envían `tagIds` inválidos o inexistentes. |
+
+### 3.8 Personajes (`shared/exceptions/character.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `CharacterNotFoundException` | `character_not_found` | `404` | `false` | No se encontró el personaje solicitado. | No existe el `characterId` indicado. |
+| `CharacterPrivateException` | `character_private` | `403` | `false` | No tienes permiso para acceder a este personaje privado. | Un usuario distinto al creador intenta leer o vincular un personaje `private`. |
+| `CharacterArchivedException` | `character_archived` | `400` | `false` | Este personaje está archivado y no puede usarse en nuevos chats. | Se intenta vincular un personaje `archived` a un chat. |
+| `CharacterForbiddenException` | `character_forbidden` | `403` | `false` | Solo el creador puede modificar este personaje. | Un usuario distinto al creador intenta editar, archivar, restaurar o modificar lorebooks del personaje. |
+
+### 3.9 Lorebooks (`shared/exceptions/lorebook-entry.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `LorebookEntryNotFoundException` | `lorebook_entry_not_found` | `404` | `false` | No se encontró la regla de mundo solicitada. | No existe la entrada `entryId` para ese personaje. |
+
+### 3.10 Almacenamiento y media (`shared/exceptions/media.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `S3StorageDisabledException` | `s3_storage_disabled` | `403` | `false` | El almacenamiento de archivos y la generación de imágenes están desactivados. | `S3_ENABLED=false` y se intenta subir, leer, generar imagen o usar `avatarSource` `s3_storage`/`ai_generated`. |
+| `CostAcknowledgementRequiredException` | `cost_acknowledgement_required` | `400` | `false` | Debes confirmar el aviso de costos antes de generar una imagen. | `costAcknowledged` no es `true` en `/api/media/generate-image`. |
+| `InvalidObjectPathException` | `invalid_object_path` | `403` | `false` | La ruta del archivo solicitado no es válida. | Path traversal (`..`, `\`, ruta absoluta, byte nulo o prefijo no permitido). |
+| `MediaNotFoundException` | `media_not_found` | `404` | `false` | No se encontró el archivo solicitado. | El objeto no existe en el bucket S3/MinIO. |
+| `FileTooLargeException` | `file_too_large` | `413` | `false` | El archivo supera el tamaño máximo permitido. | El archivo subido supera `MEDIA_MAX_UPLOAD_MB`. |
+| `UnsupportedMediaTypeException` | `unsupported_media_type` | `415` | `false` | Formato de imagen no soportado. Usa PNG, JPEG o WEBP. | Falta el archivo o su MIME no está permitido. |
+| `ImageGenerationUnsupportedException` | `provider_error` | `502` | `false` | El proveedor seleccionado aún no soporta generación de imágenes. | El adaptador del proveedor aún no implementa `generateImage`. |
+
+### 3.11 Chats base (`shared/exceptions/chat.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `ChatNotFoundException` | `chat_not_found` | `404` | `false` | No se encontró la conversación solicitada. | No existe el `chatId` o pertenece a otro usuario. |
+| `InvalidMaxOutputTokensException` | `invalid_max_output_tokens` | `400` | `false` | El límite de tokens de salida debe ser un entero positivo. | `maxOutputTokens` es menor que `1`. |
+
+### 3.12 Personajes en chat (`shared/exceptions/chat-character.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `CharacterAlreadyInChatException` | `character_already_in_chat` | `409` | `false` | Ese personaje ya está vinculado a este chat. | Se intenta vincular dos veces el mismo `characterId` en un chat. |
+| `ChatCharacterNotFoundException` | `chat_character_not_found` | `404` | `false` | No se encontró el personaje vinculado en esta conversación. | No existe el `chatCharacterId` en ese chat. |
+
 ---
 
 ## 4. Archivos planificados por entidad o función lógica (se agregarán en cada fase)
@@ -98,13 +153,13 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 - **`user.exceptions.ts`** *(activo — ver sección 3.2)*
 - **`session.exceptions.ts`** *(activo — ver sección 3.3)*
 - **`ai-credential.exceptions.ts`** *(activo — ver sección 3.4)*
-- **`persona.exceptions.ts`:** `PersonaNotFoundException`.
-- **`tag.exceptions.ts`:** `TagSlugAlreadyExistsException`, `InvalidTagIdsException`.
-- **`character.exceptions.ts`:** `CharacterNotFoundException`, `CharacterPrivateException`, `CharacterArchivedException`.
-- **`lorebook-entry.exceptions.ts`:** `LorebookEntryNotFoundException`.
-- **`media.exceptions.ts`:** `S3StorageDisabledException`, `CostAcknowledgementRequiredException`, `InvalidObjectPathException`, `MediaNotFoundException`, `FileTooLargeException`, `UnsupportedMediaTypeException`.
-- **`chat.exceptions.ts`:** `ChatNotFoundException`, `ChatModeMismatchException`, `NotLastUserTurnException`, `GenerationInProgressException`, `InvalidMaxOutputTokensException`.
-- **`chat-character.exceptions.ts`:** `CharacterAlreadyInChatException`.
+- **`persona.exceptions.ts`** *(activo — ver sección 3.6)*
+- **`tag.exceptions.ts`** *(activo — ver sección 3.7)*
+- **`character.exceptions.ts`** *(activo — ver sección 3.8)*
+- **`lorebook-entry.exceptions.ts`** *(activo — ver sección 3.9)*
+- **`media.exceptions.ts`** *(activo — ver sección 3.10)*
+- **`chat.exceptions.ts`** *(activo — ver sección 3.11; se ampliará en Fase 5 con `ChatModeMismatchException`, `NotLastUserTurnException`, `GenerationInProgressException`)*
+- **`chat-character.exceptions.ts`** *(activo — ver sección 3.12)*
 - **`backup.exceptions.ts`:** `UnsupportedSchemaVersionException`, `InvalidBackupPayloadException`.
 
 ### `roleplay/exceptions/`
