@@ -7,7 +7,14 @@ import { AiModule } from '../ai/ai.module';
 import { AesGcmService } from '../common/crypto/aes-gcm.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AuthController } from './controllers/auth.controller';
+import { CharactersController } from './controllers/characters.controller';
+import { ChatCharactersController } from './controllers/chat-characters.controller';
+import { ChatsController } from './controllers/chats.controller';
+import { LorebookController } from './controllers/lorebook.controller';
+import { MediaController } from './controllers/media.controller';
+import { PersonasController } from './controllers/personas.controller';
 import { SettingsController } from './controllers/settings.controller';
+import { TagsController } from './controllers/tags.controller';
 import { AiCredential } from './entities/ai-credential.entity';
 import { CharacterTag } from './entities/character-tag.entity';
 import { Character } from './entities/character.entity';
@@ -21,10 +28,26 @@ import { Session } from './entities/session.entity';
 import { Tag } from './entities/tag.entity';
 import { User } from './entities/user.entity';
 import { AiCredentialRepository } from './repositories/ai-credential.repository';
+import { CharacterRepository } from './repositories/character.repository';
+import { ChatCharacterRepository } from './repositories/chat-character.repository';
+import { ChatRepository } from './repositories/chat.repository';
+import { LorebookEntryRepository } from './repositories/lorebook-entry.repository';
+import { MemorySummaryRepository } from './repositories/memory-summary.repository';
+import { MessageRepository } from './repositories/message.repository';
+import { PersonaRepository } from './repositories/persona.repository';
 import { SessionRepository } from './repositories/session.repository';
+import { TagRepository } from './repositories/tag.repository';
 import { UserRepository } from './repositories/user.repository';
 import { AuthService } from './services/auth.service';
+import { CharacterService } from './services/character.service';
+import { ChatBaseService } from './services/chat-base.service';
+import { LorebookMatcherService } from './services/lorebook-matcher.service';
+import { LorebookService } from './services/lorebook.service';
+import { MediaService } from './services/media.service';
+import { PersonaService } from './services/persona.service';
 import { SettingsService } from './services/settings.service';
+import { StorageService } from './services/storage.service';
+import { TagService } from './services/tag.service';
 
 const SHARED_ENTITIES = [
   User,
@@ -55,7 +78,17 @@ const SHARED_ENTITIES = [
       }),
     }),
   ],
-  controllers: [AuthController, SettingsController],
+  controllers: [
+    AuthController,
+    SettingsController,
+    PersonasController,
+    TagsController,
+    CharactersController,
+    LorebookController,
+    MediaController,
+    ChatsController,
+    ChatCharactersController,
+  ],
   providers: [
     AesGcmService,
     JwtAuthGuard,
@@ -66,8 +99,24 @@ const SHARED_ENTITIES = [
     UserRepository,
     SessionRepository,
     AiCredentialRepository,
+    PersonaRepository,
+    TagRepository,
+    CharacterRepository,
+    LorebookEntryRepository,
+    ChatRepository,
+    ChatCharacterRepository,
+    MessageRepository,
+    MemorySummaryRepository,
     AuthService,
     SettingsService,
+    PersonaService,
+    TagService,
+    CharacterService,
+    LorebookService,
+    LorebookMatcherService,
+    StorageService,
+    MediaService,
+    ChatBaseService,
   ],
   exports: [
     AiModule,
@@ -76,6 +125,17 @@ const SHARED_ENTITIES = [
     JwtAuthGuard,
     SessionRepository,
     AiCredentialRepository,
+    PersonaRepository,
+    CharacterRepository,
+    LorebookEntryRepository,
+    ChatRepository,
+    ChatCharacterRepository,
+    MessageRepository,
+    MemorySummaryRepository,
+    CharacterService,
+    LorebookMatcherService,
+    StorageService,
+    ChatBaseService,
   ],
 })
 export class SharedModule {}
