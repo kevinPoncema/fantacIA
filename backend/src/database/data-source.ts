@@ -40,6 +40,7 @@ export default new DataSource({
   username: process.env.POSTGRES_USER ?? 'fantacia',
   password: process.env.POSTGRES_PASSWORD ?? '',
   database: process.env.POSTGRES_DB ?? 'fantacia',
+  uuidExtension: 'pgcrypto',
   entities: [resolve(__dirname, '../**/*.entity{.ts,.js}')],
   migrations: [resolve(__dirname, './migrations/*{.ts,.js}')],
   synchronize: false,

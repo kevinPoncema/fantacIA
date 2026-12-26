@@ -29,6 +29,7 @@ import { SharedModule } from './shared/shared.module';
           username: configService.getOrThrow<string>('POSTGRES_USER'),
           password: configService.getOrThrow<string>('POSTGRES_PASSWORD'),
           database: configService.getOrThrow<string>('POSTGRES_DB'),
+          uuidExtension: 'pgcrypto' as const,
           entities: [__dirname + '/**/*.entity{.ts,.js}'],
           migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
           synchronize: shouldSynchronize,
