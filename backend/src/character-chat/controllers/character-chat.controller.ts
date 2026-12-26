@@ -18,10 +18,7 @@ import {
   EditLastUserMessageDto,
   SendMessageDto,
 } from '../dto/character-chat.dto';
-import {
-  CharacterChatTurnService,
-  type PreparedStandardTurnContext,
-} from '../services/character-chat-turn.service';
+import { CharacterChatTurnService } from '../services/character-chat-turn.service';
 
 @Controller('character-chat/chats')
 export class CharacterChatController {
@@ -39,61 +36,57 @@ export class CharacterChatController {
   }
 
   @Post(':chatId/messages/stream')
-  async streamMessage(
+  streamMessage(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Body() dto: SendMessageDto,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext =
-      await this.characterChatTurnService.prepareNewMessageTurn(
-        currentUser.userId,
-        chatId,
-        dto.content,
-      );
-    await this.pipeTurnStream(preparedContext, response);
+    return this.characterChatTurnService.streamNewMessageTurn(
+      currentUser.userId,
+      chatId,
+      dto.content,
+      () => openSseStreamSession(response),
+    );
   }
 
   @Post(':chatId/messages/retry/stream')
-  async retryMessageStream(
+  retryMessageStream(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext =
-      await this.characterChatTurnService.prepareRetryTurn(
-        currentUser.userId,
-        chatId,
-      );
-    await this.pipeTurnStream(preparedContext, response);
+    return this.characterChatTurnService.streamRetryTurn(
+      currentUser.userId,
+      chatId,
+      () => openSseStreamSession(response),
+    );
   }
 
   @Post(':chatId/messages/regenerate/stream')
-  async regenerateMessageStream(
+  regenerateMessageStream(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext =
-      await this.characterChatTurnService.prepareRegenerateTurn(
-        currentUser.userId,
-        chatId,
-      );
-    await this.pipeTurnStream(preparedContext, response);
+    return this.characterChatTurnService.streamRegenerateTurn(
+      currentUser.userId,
+      chatId,
+      () => openSseStreamSession(response),
+    );
   }
 
   @Post(':chatId/messages/continue/stream')
-  async continueMessageStream(
+  continueMessageStream(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Res() response: Response,
   ): Promise<void> {
-    const preparedContext =
-      await this.characterChatTurnService.prepareContinueTurn(
-        currentUser.userId,
-        chatId,
-      );
-    await this.pipeTurnStream(preparedContext, response);
+    return this.characterChatTurnService.streamContinueTurn(
+      currentUser.userId,
+      chatId,
+      () => openSseStreamSession(response),
+    );
   }
 
   @Patch(':chatId/messages/last-user')
@@ -107,21 +100,5 @@ export class CharacterChatController {
       chatId,
       dto,
     );
-  }
-
-  private async pipeTurnStream(
-    preparedContext: PreparedStandardTurnContext,
-    response: Response,
-  ): Promise<void> {
-    const sseSession = openSseStreamSession(response);
-    try {
-      await this.characterChatTurnService.executePreparedTurn(
-        preparedContext,
-        sseSession.sendEvent,
-        sseSession.abortSignal,
-      );
-    } finally {
-      sseSession.close();
-    }
   }
 }

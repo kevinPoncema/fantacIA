@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -56,11 +57,15 @@ export class CreateStandardChatDto {
 export class SendMessageDto {
   @IsString({ message: 'El mensaje debe ser texto.' })
   @MinLength(1, { message: 'El mensaje no puede estar vacío.' })
+  @Matches(/\S/, { message: 'El mensaje no puede contener solo espacios.' })
   content: string;
 }
 
 export class EditLastUserMessageDto {
   @IsString({ message: 'El mensaje debe ser texto.' })
   @MinLength(1, { message: 'El mensaje editado no puede estar vacío.' })
+  @Matches(/\S/, {
+    message: 'El mensaje editado no puede contener solo espacios.',
+  })
   content: string;
 }
