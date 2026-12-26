@@ -32,7 +32,7 @@ const chat = computed(() => chatsStore.activeChat);
 const messageDraft = ref('');
 const messagesContainer = ref<HTMLElement | null>(null);
 const isSidePanelOpen = ref(true);
-const activePanelTab = ref<'state' | 'scene' | 'usage'>('state');
+const activePanelTab = ref<'state' | 'scene' | 'usage' | 'memory'>('state');
 const showDiceModal = ref(false);
 const showModelModal = ref(false);
 const isSavingModel = ref(false);
@@ -87,6 +87,7 @@ async function loadWorkspace(): Promise<void> {
       roleplayStore.loadGameState(chatId.value),
       catalogStore.loadCatalog(),
       chatsStore.loadUsage(chatId.value).catch(() => {}),
+      chatsStore.loadSummaries(chatId.value).catch(() => {}),
     ]);
     // Collapse right drawer by default on narrow viewports
     if (window.innerWidth < 1024) {
@@ -165,6 +166,15 @@ async function handleSaveModel(payload: {
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo actualizar.');
   } finally {
     isSavingModel.value = false;
+  }
+}
+
+async function handleCompactMemory(): Promise<void> {
+  try {
+    const created = await chatsStore.compactMemory(chatId.value);
+    toastStore.success(created ? 'Memoria compactada correctamente.' : 'Aún no hay suficientes mensajes antiguos.');
+  } catch (error) {
+    toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo compactar la memoria.');
   }
 }
 
@@ -330,12 +340,13 @@ onUnmounted(() => {
               { id: 'state', label: 'Ficha' },
               { id: 'scene', label: 'Escena' },
               { id: 'usage', label: 'Consumo' },
+              { id: 'memory', label: 'Memoria' },
             ]"
             :key="tab.id"
             type="button"
-            class="px-2.5 py-1.5 rounded-sm text-label-md transition-colors"
+            class="px-2 py-1.5 rounded-sm text-label-md transition-colors"
             :class="activePanelTab === tab.id ? 'bg-surface-container-high text-secondary' : 'text-on-surface-variant hover:text-on-surface'"
-            @click="activePanelTab = tab.id as 'state' | 'scene' | 'usage'"
+            @click="activePanelTab = tab.id as 'state' | 'scene' | 'usage' | 'memory'"
           >
             {{ tab.label }}
           </button>
@@ -370,6 +381,39 @@ onUnmounted(() => {
               {{ formatTokenCount(chatsStore.usage?.totalCompletionTokens) }} salida
             </p>
           </div>
+          <div
+            v-for="row in chatsStore.usage?.byModel ?? []"
+            :key="row.providerModelId"
+            class="rounded-md border border-outline-variant bg-surface-container p-3 text-body-sm"
+          >
+            <p class="font-mono text-[11px] text-on-surface truncate">{{ row.providerModelId }}</p>
+            <p class="mt-1 font-mono text-[11px] text-on-surface-variant">
+              {{ row.messageCount }} turnos · {{ formatCostUsd(row.estimatedCostUsd) }}
+            </p>
+          </div>
+        </div>
+
+        <div v-else class="flex flex-col gap-3">
+          <button
+            type="button"
+            class="w-full py-2 rounded-sm border border-outline-variant bg-surface-container-high hover:bg-surface-bright text-label-md text-on-surface"
+            @click="handleCompactMemory"
+          >
+            Compactar memoria ahora
+          </button>
+          <div v-if="chatsStore.summaries.length === 0" class="text-body-sm text-on-surface-variant italic">
+            Sin resúmenes episódicos todavía.
+          </div>
+          <article
+            v-for="summary in chatsStore.summaries"
+            :key="summary.id"
+            class="rounded-md border border-outline-variant bg-surface-container p-3"
+          >
+            <p class="font-mono text-[11px] text-secondary mb-1">
+              Turnos #{{ summary.startSequence }}–#{{ summary.endSequence }}
+            </p>
+            <p class="text-body-sm text-on-surface-variant leading-relaxed">{{ summary.summaryText }}</p>
+          </article>
         </div>
       </div>
     </aside>
