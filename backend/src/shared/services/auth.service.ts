@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { compare, hash } from 'bcryptjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AesGcmService } from '../../common/crypto/aes-gcm.service';
+import { extractPostgresErrorInfo } from '../../common/helpers/pg-error.helper';
 import type {
   AccessTokenPayload,
   AuthenticatedUser,
@@ -11,6 +12,7 @@ import type {
 import type { LoginDto, RegisterDto, UpdateProfileDto } from '../dto/auth.dto';
 import { Session } from '../entities/session.entity';
 import { User } from '../entities/user.entity';
+import { InvalidObjectPathException } from '../exceptions/media.exceptions';
 import {
   InvalidOrExpiredSessionException,
   SessionNotFoundException,
@@ -23,10 +25,14 @@ import {
 } from '../exceptions/user.exceptions';
 import { SessionRepository } from '../repositories/session.repository';
 import { UserRepository } from '../repositories/user.repository';
+import { StorageService } from './storage.service';
 
 const BCRYPT_SALT_ROUNDS = 12;
 const REFRESH_TOKEN_BYTE_LENGTH = 48;
 const SECONDS_PER_DAY = 86_400;
+const INTERNAL_MEDIA_URL_PREFIX = '/api/media/object?path=';
+const DUMMY_BCRYPT_HASH =
+  '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYIwS5k2Y.e';
 
 export interface PublicUserView {
   id: string;
@@ -65,6 +71,7 @@ export interface RefreshedTokenResult {
 @Injectable()
 export class AuthService {
   private readonly jwtAccessSecret: string;
+  private readonly jwtRefreshSecret: string;
   private readonly accessTokenTtlSeconds: number;
   private readonly refreshTokenTtlDays: number;
 
@@ -74,8 +81,12 @@ export class AuthService {
     private readonly aesGcmService: AesGcmService,
     private readonly userRepository: UserRepository,
     private readonly sessionRepository: SessionRepository,
+    private readonly storageService: StorageService,
   ) {
-    this.jwtAccessSecret = this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
+    this.jwtAccessSecret =
+      this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
+    this.jwtRefreshSecret =
+      this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
     this.accessTokenTtlSeconds = this.parseDurationToSeconds(
       this.configService.getOrThrow<string>('JWT_ACCESS_TTL'),
     );
@@ -92,7 +103,7 @@ export class AuthService {
     await this.assertUsernameIsAvailable(trimmedUsername);
 
     const passwordHash = await hash(dto.password, BCRYPT_SALT_ROUNDS);
-    const createdUser = await this.userRepository.createUser({
+    const createdUser = await this.createUserHandlingConflict({
       username: trimmedUsername,
       email: normalizedEmail,
       passwordHash,
@@ -118,10 +129,11 @@ export class AuthService {
       throw new InvalidOrExpiredSessionException();
     }
 
-    const tokenHash = this.aesGcmService.hashOpaqueToken(rawRefreshToken.trim());
+    const currentDate = new Date();
+    const tokenHash = this.hashRefreshToken(rawRefreshToken.trim());
     const activeSession = await this.sessionRepository.findActiveByTokenHash(
       tokenHash,
-      new Date(),
+      currentDate,
     );
     if (!activeSession) {
       throw new InvalidOrExpiredSessionException();
@@ -133,15 +145,19 @@ export class AuthService {
     }
 
     const rotatedRefreshToken = this.generateOpaqueRefreshToken();
-    const rotatedTokenHash =
-      this.aesGcmService.hashOpaqueToken(rotatedRefreshToken);
+    const rotatedTokenHash = this.hashRefreshToken(rotatedRefreshToken);
     const nextExpiresAt = this.computeRefreshTokenExpiryDate();
 
-    await this.sessionRepository.rotateSessionToken(
+    const wasRotated = await this.sessionRepository.rotateSessionToken(
       activeSession.id,
+      tokenHash,
       rotatedTokenHash,
       nextExpiresAt,
+      currentDate,
     );
+    if (!wasRotated) {
+      throw new InvalidOrExpiredSessionException();
+    }
 
     const accessToken = await this.signAccessToken(sessionOwner, activeSession.id);
 
@@ -183,9 +199,14 @@ export class AuthService {
       await this.assertUsernameIsAvailable(trimmedUsername);
     }
 
-    const updatedUser = await this.userRepository.updateProfile(userId, {
+    const sanitizedAvatarUrl = this.validateAndNormalizeAvatarUrl(
+      userId,
+      dto.avatarUrl,
+    );
+
+    const updatedUser = await this.updateProfileHandlingConflict(userId, {
       username: trimmedUsername,
-      avatarUrl: dto.avatarUrl,
+      avatarUrl: sanitizedAvatarUrl,
     });
     if (!updatedUser) {
       throw new UserNotFoundException();
@@ -229,7 +250,7 @@ export class AuthService {
 
   private async issueSessionAndTokens(user: User): Promise<AuthTokenResult> {
     const rawRefreshToken = this.generateOpaqueRefreshToken();
-    const refreshTokenHash = this.aesGcmService.hashOpaqueToken(rawRefreshToken);
+    const refreshTokenHash = this.hashRefreshToken(rawRefreshToken);
     const expiresAt = this.computeRefreshTokenExpiryDate();
 
     const createdSession = await this.sessionRepository.createSession({
@@ -247,6 +268,66 @@ export class AuthService {
       refreshTokenMaxAgeMs: this.getRefreshTokenMaxAgeMs(),
       user: this.toPublicUserView(user),
     };
+  }
+
+  private async createUserHandlingConflict(input: {
+    username: string;
+    email: string;
+    passwordHash: string;
+  }): Promise<User> {
+    try {
+      return await this.userRepository.createUser(input);
+    } catch (caughtError: unknown) {
+      const pgError = extractPostgresErrorInfo(caughtError);
+      if (pgError?.code === '23505') {
+        const errorContext = `${pgError.constraint} ${pgError.detail}`.toLowerCase();
+        if (errorContext.includes('email')) {
+          throw new EmailAlreadyExistsException();
+        }
+        throw new UsernameAlreadyExistsException();
+      }
+      throw caughtError;
+    }
+  }
+
+  private async updateProfileHandlingConflict(
+    userId: string,
+    input: { username?: string; avatarUrl?: string | null },
+  ): Promise<User | null> {
+    try {
+      return await this.userRepository.updateProfile(userId, input);
+    } catch (caughtError: unknown) {
+      const pgError = extractPostgresErrorInfo(caughtError);
+      if (pgError?.code === '23505') {
+        throw new UsernameAlreadyExistsException();
+      }
+      throw caughtError;
+    }
+  }
+
+  private validateAndNormalizeAvatarUrl(
+    userId: string,
+    rawAvatarUrl: string | null | undefined,
+  ): string | null | undefined {
+    if (rawAvatarUrl === undefined || rawAvatarUrl === null) {
+      return rawAvatarUrl;
+    }
+
+    const trimmedUrl = rawAvatarUrl.trim();
+    if (!trimmedUrl.startsWith(INTERNAL_MEDIA_URL_PREFIX)) {
+      return trimmedUrl;
+    }
+
+    this.storageService.assertEnabled();
+    const parsedUrl = new URL(trimmedUrl, 'http://localhost');
+    const rawObjectPath = parsedUrl.searchParams.get('path') ?? '';
+    const safeObjectPath = this.storageService.validateObjectPath(rawObjectPath);
+
+    if (!safeObjectPath.startsWith(`avatars/${userId}/`)) {
+      throw new InvalidObjectPathException();
+    }
+
+    return `/api/media/object?path=${encodeURIComponent(safeObjectPath)}`;
   }
 
   private async assertEmailIsAvailable(normalizedEmail: string): Promise<void> {
@@ -268,6 +349,8 @@ export class AuthService {
     plainPassword: string,
   ): Promise<void> {
     if (!matchedUser) {
+      // Mitiga enumeración de usuarios por diferencia de tiempo de respuesta.
+      await compare(plainPassword, DUMMY_BCRYPT_HASH);
       throw new InvalidCredentialsException();
     }
 
@@ -292,6 +375,13 @@ export class AuthService {
     });
   }
 
+  private hashRefreshToken(rawRefreshToken: string): string {
+    return this.aesGcmService.hashOpaqueTokenWithSecret(
+      rawRefreshToken,
+      this.jwtRefreshSecret,
+    );
+  }
+
   private generateOpaqueRefreshToken(): string {
     return randomBytes(REFRESH_TOKEN_BYTE_LENGTH).toString('base64url');
   }
@@ -309,25 +399,20 @@ export class AuthService {
   }
 
   private parseDurationToSeconds(rawDuration: string): number {
-    const match = /^(\d+)([smhd])$/.exec(rawDuration.trim());
+    const match = /^([1-9]\d*)([smhd])$/.exec(rawDuration.trim());
     if (!match) {
-      return 900;
+      throw new InvalidOrExpiredSessionException();
     }
 
     const amount = Number(match[1]);
     const unit = match[2];
-    switch (unit) {
-      case 's':
-        return amount;
-      case 'm':
-        return amount * 60;
-      case 'h':
-        return amount * 3_600;
-      case 'd':
-        return amount * SECONDS_PER_DAY;
-      default:
-        return 900;
-    }
+    const multipliers: Readonly<Record<string, number>> = {
+      s: 1,
+      m: 60,
+      h: 3_600,
+      d: SECONDS_PER_DAY,
+    };
+    return amount * multipliers[unit];
   }
 
   private toPublicUserView(user: User): PublicUserView {

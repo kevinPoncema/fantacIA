@@ -2,12 +2,40 @@ import {
   IsEmail,
   IsOptional,
   IsString,
-  IsUrl,
   Matches,
   MaxLength,
   MinLength,
+  Validate,
   ValidateIf,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
+  isURL,
 } from 'class-validator';
+
+const INTERNAL_MEDIA_PREFIX = '/api/media/object?path=';
+
+@ValidatorConstraint({ name: 'isValidAvatarUrl', async: false })
+export class IsValidAvatarUrlConstraint implements ValidatorConstraintInterface {
+  validate(candidateValue: unknown): boolean {
+    if (typeof candidateValue !== 'string') {
+      return false;
+    }
+
+    const trimmedValue = candidateValue.trim();
+    if (trimmedValue.startsWith(INTERNAL_MEDIA_PREFIX)) {
+      return trimmedValue.length > INTERNAL_MEDIA_PREFIX.length;
+    }
+
+    return isURL(trimmedValue, {
+      protocols: ['http', 'https'],
+      require_protocol: true,
+    });
+  }
+
+  defaultMessage(): string {
+    return 'La URL del avatar debe ser válida (http, https o ruta interna de media).';
+  }
+}
 
 export class RegisterDto {
   @IsString({ message: 'El nombre de usuario debe ser texto.' })
@@ -66,9 +94,6 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @ValidateIf((_, candidateValue: unknown) => candidateValue !== null)
-  @IsUrl(
-    { protocols: ['http', 'https'], require_protocol: true },
-    { message: 'La URL del avatar debe ser válida (http o https).' },
-  )
+  @Validate(IsValidAvatarUrlConstraint)
   avatarUrl?: string | null;
 }

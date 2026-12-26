@@ -66,13 +66,22 @@ export class SessionRepository {
 
   async rotateSessionToken(
     sessionId: string,
+    currentTokenHash: string,
     nextTokenHash: string,
     nextExpiresAt: Date,
-  ): Promise<void> {
-    await this.ormRepository.update(
-      { id: sessionId },
-      { tokenHash: nextTokenHash, expiresAt: nextExpiresAt },
-    );
+    currentDate: Date,
+  ): Promise<boolean> {
+    const updateResult = await this.ormRepository
+      .createQueryBuilder()
+      .update(Session)
+      .set({ tokenHash: nextTokenHash, expiresAt: nextExpiresAt })
+      .where('id = :sessionId', { sessionId })
+      .andWhere('token_hash = :currentTokenHash', { currentTokenHash })
+      .andWhere('revoked_at IS NULL')
+      .andWhere('expires_at > :currentDate', { currentDate })
+      .execute();
+
+    return (updateResult.affected ?? 0) === 1;
   }
 
   async revokeByIdForUser(sessionId: string, userId: string): Promise<boolean> {
