@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   MinLength,
   ValidateIf,
@@ -62,19 +63,25 @@ export class ImageGenerationMetaDto {
 export class CreateCharacterDto {
   @IsString({ message: 'El nombre debe ser texto.' })
   @MinLength(1, { message: 'El nombre del personaje es obligatorio.' })
+  @Matches(/\S/, { message: 'El nombre del personaje no puede contener solo espacios.' })
   @MaxLength(80, { message: 'El nombre no puede superar los 80 caracteres.' })
   name: string;
 
   @IsString({ message: 'La introducción debe ser texto.' })
   @MinLength(1, { message: 'La introducción es obligatoria.' })
+  @Matches(/\S/, { message: 'La introducción no puede contener solo espacios.' })
   introduction: string;
 
   @IsString({ message: 'La personalidad debe ser texto.' })
   @MinLength(1, { message: 'La personalidad es obligatoria.' })
+  @Matches(/\S/, { message: 'La personalidad no puede contener solo espacios.' })
   personality: string;
 
   @IsString({ message: 'El mensaje de bienvenida debe ser texto.' })
   @MinLength(1, { message: 'El mensaje de bienvenida es obligatorio.' })
+  @Matches(/\S/, {
+    message: 'El mensaje de bienvenida no puede contener solo espacios.',
+  })
   welcomeMessage: string;
 
   @IsIn(CHAT_MODES, { message: 'El modo sugerido no es válido.' })
@@ -92,6 +99,9 @@ export class CreateCharacterDto {
 
   @IsString({ message: 'La referencia del avatar debe ser texto.' })
   @MinLength(1, { message: 'La referencia del avatar es obligatoria.' })
+  @Matches(/\S/, {
+    message: 'La referencia del avatar no puede contener solo espacios.',
+  })
   avatarReference: string;
 
   @IsOptional()
@@ -113,22 +123,28 @@ export class UpdateCharacterDto {
   @IsOptional()
   @IsString({ message: 'El nombre debe ser texto.' })
   @MinLength(1, { message: 'El nombre del personaje no puede estar vacío.' })
+  @Matches(/\S/, { message: 'El nombre del personaje no puede contener solo espacios.' })
   @MaxLength(80, { message: 'El nombre no puede superar los 80 caracteres.' })
   name?: string;
 
   @IsOptional()
   @IsString({ message: 'La introducción debe ser texto.' })
   @MinLength(1, { message: 'La introducción no puede estar vacía.' })
+  @Matches(/\S/, { message: 'La introducción no puede contener solo espacios.' })
   introduction?: string;
 
   @IsOptional()
   @IsString({ message: 'La personalidad debe ser texto.' })
   @MinLength(1, { message: 'La personalidad no puede estar vacía.' })
+  @Matches(/\S/, { message: 'La personalidad no puede contener solo espacios.' })
   personality?: string;
 
   @IsOptional()
   @IsString({ message: 'El mensaje de bienvenida debe ser texto.' })
   @MinLength(1, { message: 'El mensaje de bienvenida no puede estar vacío.' })
+  @Matches(/\S/, {
+    message: 'El mensaje de bienvenida no puede contener solo espacios.',
+  })
   welcomeMessage?: string;
 
   @IsOptional()
@@ -150,6 +166,9 @@ export class UpdateCharacterDto {
   @IsOptional()
   @IsString({ message: 'La referencia del avatar debe ser texto.' })
   @MinLength(1, { message: 'La referencia del avatar no puede estar vacía.' })
+  @Matches(/\S/, {
+    message: 'La referencia del avatar no puede contener solo espacios.',
+  })
   avatarReference?: string;
 
   @IsOptional()

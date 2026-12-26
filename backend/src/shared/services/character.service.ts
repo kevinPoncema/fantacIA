@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { clampPositiveInt } from '../../common/helpers/pagination.helper';
 import type { CreateCharacterDto, UpdateCharacterDto } from '../dto/character.dto';
 import type { Character } from '../entities/character.entity';
 import type {
@@ -88,8 +89,8 @@ export class CharacterService {
   async listCharacters(
     input: ListCharactersInput,
   ): Promise<PaginatedCharactersView> {
-    const page = this.clampPositiveInt(input.page, 1, 10_000);
-    const limit = this.clampPositiveInt(input.limit, 20, 100);
+    const page = clampPositiveInt(input.page, 1, 10_000);
+    const limit = clampPositiveInt(input.limit, 20, 100);
     const scope: CharacterListScope = input.scope ?? 'all';
     const status: CharacterStatus = input.status ?? 'active';
 
@@ -129,7 +130,8 @@ export class CharacterService {
     userId: string,
     dto: CreateCharacterDto,
   ): Promise<CharacterView> {
-    this.assertAvatarSourceAllowed(dto.avatarSource);
+    const trimmedAvatarReference = dto.avatarReference.trim();
+    this.validateAvatarConfiguration(dto.avatarSource, trimmedAvatarReference);
     const uniqueTagIds = this.deduplicateIds(dto.tagIds ?? []);
     const tags = await this.resolveAndValidateTags(uniqueTagIds);
 
@@ -143,7 +145,7 @@ export class CharacterService {
       visibility: dto.visibility,
       allowDerivatives: dto.allowDerivatives ?? false,
       avatarSource: dto.avatarSource,
-      avatarReference: dto.avatarReference.trim(),
+      avatarReference: trimmedAvatarReference,
       imageGenerationMeta: dto.imageGenerationMeta ?? null,
       tagIds: uniqueTagIds,
     });
@@ -173,10 +175,19 @@ export class CharacterService {
     characterId: string,
     dto: UpdateCharacterDto,
   ): Promise<CharacterView> {
-    await this.getOwnedCharacter(userId, characterId);
+    const existingCharacter = await this.getOwnedCharacter(userId, characterId);
 
-    if (dto.avatarSource !== undefined) {
-      this.assertAvatarSourceAllowed(dto.avatarSource);
+    const effectiveAvatarSource =
+      dto.avatarSource ?? existingCharacter.avatarSource;
+    const effectiveAvatarReference =
+      dto.avatarReference !== undefined
+        ? dto.avatarReference.trim()
+        : existingCharacter.avatarReference;
+    if (dto.avatarSource !== undefined || dto.avatarReference !== undefined) {
+      this.validateAvatarConfiguration(
+        effectiveAvatarSource,
+        effectiveAvatarReference,
+      );
     }
 
     const uniqueTagIds =
@@ -299,9 +310,13 @@ export class CharacterService {
     return character;
   }
 
-  private assertAvatarSourceAllowed(avatarSource: AvatarSource): void {
+  private validateAvatarConfiguration(
+    avatarSource: AvatarSource,
+    avatarReference: string,
+  ): void {
     if (avatarSource === 's3_storage' || avatarSource === 'ai_generated') {
       this.storageService.assertEnabled();
+      this.storageService.validateObjectPath(avatarReference);
     }
   }
 
@@ -318,17 +333,6 @@ export class CharacterService {
 
   private deduplicateIds(ids: string[]): string[] {
     return [...new Set(ids)];
-  }
-
-  private clampPositiveInt(
-    rawValue: number | undefined,
-    defaultValue: number,
-    maxValue: number,
-  ): number {
-    if (!rawValue || !Number.isInteger(rawValue) || rawValue < 1) {
-      return defaultValue;
-    }
-    return Math.min(rawValue, maxValue);
   }
 
   private toCharacterView(

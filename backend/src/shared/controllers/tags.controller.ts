@@ -10,6 +10,8 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { CreateTagDto } from '../dto/tag.dto';
 import { TagService, type TagView } from '../services/tag.service';
 
@@ -31,8 +33,9 @@ export class TagsController {
   @Delete(':tagId')
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteTag(
+    @CurrentUser() currentUser: AuthenticatedUser,
     @Param('tagId', new ParseUUIDPipe({ version: '4' })) tagId: string,
   ): Promise<void> {
-    return this.tagService.deleteTag(tagId);
+    return this.tagService.deleteTag(currentUser.userId, tagId);
   }
 }

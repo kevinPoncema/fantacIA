@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -11,11 +12,13 @@ import {
 export class CreateLorebookEntryDto {
   @IsString({ message: 'El título debe ser texto.' })
   @MinLength(1, { message: 'El título es obligatorio.' })
+  @Matches(/\S/, { message: 'El título no puede contener solo espacios.' })
   @MaxLength(120, { message: 'El título no puede superar los 120 caracteres.' })
   title: string;
 
   @IsString({ message: 'El contenido debe ser texto.' })
   @MinLength(1, { message: 'El contenido es obligatorio.' })
+  @Matches(/\S/, { message: 'El contenido no puede contener solo espacios.' })
   content: string;
 
   @IsOptional()
@@ -39,12 +42,14 @@ export class UpdateLorebookEntryDto {
   @IsOptional()
   @IsString({ message: 'El título debe ser texto.' })
   @MinLength(1, { message: 'El título no puede estar vacío.' })
+  @Matches(/\S/, { message: 'El título no puede contener solo espacios.' })
   @MaxLength(120, { message: 'El título no puede superar los 120 caracteres.' })
   title?: string;
 
   @IsOptional()
   @IsString({ message: 'El contenido debe ser texto.' })
   @MinLength(1, { message: 'El contenido no puede estar vacío.' })
+  @Matches(/\S/, { message: 'El contenido no puede contener solo espacios.' })
   content?: string;
 
   @IsOptional()

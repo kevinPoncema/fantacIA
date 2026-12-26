@@ -15,7 +15,8 @@ import { Persona } from './persona.entity';
 import { User } from './user.entity';
 
 @Entity({ name: 'chats' })
-@Index('idx_chats_user_last_activity', ['userId', 'lastActivityAt'])
+// Índice ("user_id", "last_activity_at" DESC) gestionado por migración para preservar orden DESC en PostgreSQL.
+@Index('idx_chats_user_last_activity', { synchronize: false })
 @Check('chk_chats_mode', `"mode" IN ('standard_chat', 'roleplay_game')`)
 @Check('chk_chats_active_provider', `"active_provider" IN ('openrouter', 'ollama')`)
 @Check('chk_chats_max_output_tokens', `"max_output_tokens" > 0`)

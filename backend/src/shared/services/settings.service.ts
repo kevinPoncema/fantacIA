@@ -4,11 +4,7 @@ import type {
   AiProvider,
   AiProviderDefinition,
 } from '../../ai/catalogs/ai-provider.types';
-import { MODEL_CATALOG_REGISTRY } from '../../ai/catalogs/model-catalog.registry';
-import {
-  InvalidModelForProviderException,
-  InvalidProviderException,
-} from '../../ai/exceptions/ai-provider.exceptions';
+import { AiService } from '../../ai/services/ai.service';
 import { AesGcmService } from '../../common/crypto/aes-gcm.service';
 import type {
   UpdateCredentialPreferencesDto,
@@ -17,8 +13,6 @@ import type {
 import { AiCredential } from '../entities/ai-credential.entity';
 import { ApiKeyRequiredException } from '../exceptions/ai-credential.exceptions';
 import { AiCredentialRepository } from '../repositories/ai-credential.repository';
-
-const SUPPORTED_PROVIDERS: readonly AiProvider[] = ['openrouter', 'ollama'];
 
 export interface MaskedAiCredentialView {
   id: string | null;
@@ -42,9 +36,13 @@ export class SettingsService {
   constructor(
     private readonly configService: ConfigService,
     private readonly aesGcmService: AesGcmService,
+    private readonly aiService: AiService,
     private readonly aiCredentialRepository: AiCredentialRepository,
   ) {
-    this.isS3StorageEnabled = this.configService.get<boolean>('S3_ENABLED', false);
+    this.isS3StorageEnabled = this.configService.get<boolean>(
+      'S3_ENABLED',
+      false,
+    );
   }
 
   async getSettings(userId: string): Promise<SettingsOverviewView> {
@@ -54,12 +52,14 @@ export class SettingsService {
       storedCredentials.map((credential) => [credential.provider, credential]),
     );
 
-    const credentials = SUPPORTED_PROVIDERS.map((provider) =>
-      this.toMaskedCredentialView(
-        provider,
-        credentialsByProvider.get(provider) ?? null,
-      ),
-    );
+    const credentials = this.aiService
+      .getSupportedProviders()
+      .map((provider) =>
+        this.toMaskedCredentialView(
+          provider,
+          credentialsByProvider.get(provider) ?? null,
+        ),
+      );
 
     return {
       isS3StorageEnabled: this.isS3StorageEnabled,
@@ -72,9 +72,9 @@ export class SettingsService {
     rawProvider: string,
     dto: UpsertCredentialDto,
   ): Promise<MaskedAiCredentialView> {
-    const providerDefinition = this.resolveProviderDefinition(rawProvider);
+    const providerDefinition = this.aiService.getProviderDefinition(rawProvider);
     const preferredModelKey = this.validateOptionalModelKey(
-      providerDefinition,
+      providerDefinition.provider,
       dto.preferredModelKey,
     );
     const { encryptedApiKey, keyMask } = this.encryptIncomingApiKey(
@@ -102,11 +102,14 @@ export class SettingsService {
     rawProvider: string,
     dto: UpdateCredentialPreferencesDto,
   ): Promise<MaskedAiCredentialView> {
-    const providerDefinition = this.resolveProviderDefinition(rawProvider);
+    const providerDefinition = this.aiService.getProviderDefinition(rawProvider);
     const validatedModelKey =
       dto.preferredModelKey === undefined
         ? undefined
-        : this.validateOptionalModelKey(providerDefinition, dto.preferredModelKey);
+        : this.validateOptionalModelKey(
+            providerDefinition.provider,
+            dto.preferredModelKey,
+          );
 
     const existingCredential =
       await this.aiCredentialRepository.findByUserAndProvider(
@@ -123,14 +126,15 @@ export class SettingsService {
       );
     }
 
-    const updatedCredential = await this.aiCredentialRepository.updatePreferences(
-      userId,
-      providerDefinition.provider,
-      {
-        preferredModelKey: validatedModelKey,
-        isActive: dto.isActive,
-      },
-    );
+    const updatedCredential =
+      await this.aiCredentialRepository.updatePreferences(
+        userId,
+        providerDefinition.provider,
+        {
+          preferredModelKey: validatedModelKey,
+          isActive: dto.isActive,
+        },
+      );
 
     return this.toMaskedCredentialView(
       providerDefinition.provider,
@@ -139,22 +143,15 @@ export class SettingsService {
   }
 
   async deleteCredential(userId: string, rawProvider: string): Promise<void> {
-    const providerDefinition = this.resolveProviderDefinition(rawProvider);
+    const providerDefinition = this.aiService.getProviderDefinition(rawProvider);
     await this.aiCredentialRepository.deleteByUserAndProvider(
       userId,
       providerDefinition.provider,
     );
   }
 
-  private resolveProviderDefinition(rawProvider: string): AiProviderDefinition {
-    if (!SUPPORTED_PROVIDERS.includes(rawProvider as AiProvider)) {
-      throw new InvalidProviderException();
-    }
-    return MODEL_CATALOG_REGISTRY[rawProvider as AiProvider];
-  }
-
   private validateOptionalModelKey(
-    providerDefinition: AiProviderDefinition,
+    provider: AiProvider,
     rawModelKey: string | null | undefined,
   ): string | null {
     if (rawModelKey === undefined || rawModelKey === null) {
@@ -166,11 +163,10 @@ export class SettingsService {
       return null;
     }
 
-    const modelEntry = providerDefinition.models[trimmedModelKey];
-    if (!modelEntry || !modelEntry.isActive) {
-      throw new InvalidModelForProviderException();
-    }
-
+    const modelEntry = this.aiService.resolveActiveModel(
+      provider,
+      trimmedModelKey,
+    );
     return modelEntry.modelKey;
   }
 

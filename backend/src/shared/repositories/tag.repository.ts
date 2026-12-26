@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { CharacterTag } from '../entities/character-tag.entity';
+import { Character } from '../entities/character.entity';
 import { Tag } from '../entities/tag.entity';
 
 @Injectable()
@@ -8,6 +10,8 @@ export class TagRepository {
   constructor(
     @InjectRepository(Tag)
     private readonly ormRepository: Repository<Tag>,
+    @InjectRepository(CharacterTag)
+    private readonly characterTagOrmRepository: Repository<CharacterTag>,
   ) {}
 
   findAll(search?: string): Promise<Tag[]> {
@@ -44,6 +48,21 @@ export class TagRepository {
   createTag(name: string, slug: string): Promise<Tag> {
     const newTag = this.ormRepository.create({ name, slug });
     return this.ormRepository.save(newTag);
+  }
+
+  async isUsedByOtherUsers(tagId: string, userId: string): Promise<boolean> {
+    const foreignCount = await this.characterTagOrmRepository
+      .createQueryBuilder('characterTag')
+      .innerJoin(
+        Character,
+        'character',
+        'character.id = characterTag.characterId',
+      )
+      .where('characterTag.tagId = :tagId', { tagId })
+      .andWhere('character.creatorId != :userId', { userId })
+      .getCount();
+
+    return foreignCount > 0;
   }
 
   async deleteById(tagId: string): Promise<boolean> {
