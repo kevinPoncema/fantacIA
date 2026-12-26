@@ -1,0 +1,58 @@
+import type { AiModelCatalogEntry } from './ai-provider.types';
+
+export const OPENROUTER_MODELS_CATALOG: Readonly<Record<string, AiModelCatalogEntry>> = {
+  'minimax-m3-1-flash': {
+    modelKey: 'minimax-m3-1-flash',
+    displayName: 'MiniMax M3.1 Flash',
+    providerModelId: 'minimax/minimax-m3.1-flash',
+    requiresApiKey: true,
+    supportsStructuredJson: true,
+    contextWindowTokens: 1_000_000,
+    isActive: true,
+  },
+  'mimo-v2-6-flash': {
+    modelKey: 'mimo-v2-6-flash',
+    displayName: 'Xiaomi MiMo-V2.6-Flash',
+    providerModelId: 'xiaomi/mimo-v2.6-flash',
+    requiresApiKey: true,
+    supportsStructuredJson: true,
+    contextWindowTokens: 1_000_000,
+    isActive: true,
+  },
+  'gemma-4-31b': {
+    modelKey: 'gemma-4-31b',
+    displayName: 'Google Gemma 4 31B',
+    providerModelId: 'google/gemma-4-31b-it',
+    requiresApiKey: true,
+    supportsStructuredJson: true,
+    contextWindowTokens: 262_000,
+    isActive: true,
+  },
+  'gemma-4-26b-a4b': {
+    modelKey: 'gemma-4-26b-a4b',
+    displayName: 'Google Gemma 4 26B A4B',
+    providerModelId: 'google/gemma-4-26b-a4b-it',
+    requiresApiKey: true,
+    supportsStructuredJson: true,
+    contextWindowTokens: 262_000,
+    isActive: true,
+  },
+  'nemotron-3-5-lightning': {
+    modelKey: 'nemotron-3-5-lightning',
+    displayName: 'NVIDIA Nemotron 3.5 Lightning',
+    providerModelId: 'nvidia/nemotron-3.5-lightning',
+    requiresApiKey: true,
+    supportsStructuredJson: true,
+    contextWindowTokens: 262_000,
+    isActive: true,
+  },
+  'l3-lunaris-8b': {
+    modelKey: 'l3-lunaris-8b',
+    displayName: 'Llama 3 8B Lunaris',
+    providerModelId: 'sao10k/l3-lunaris-8b',
+    requiresApiKey: true,
+    supportsStructuredJson: false,
+    contextWindowTokens: 8_000,
+    isActive: true,
+  },
+};
