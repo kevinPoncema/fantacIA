@@ -71,6 +71,15 @@ export class CharacterRepository {
     return this.characterOrmRepository.findOne({ where: { id: characterId } });
   }
 
+  existsPublicByAvatarReference(avatarReference: string): Promise<boolean> {
+    return this.characterOrmRepository.exists({
+      where: {
+        avatarReference,
+        visibility: 'public',
+      },
+    });
+  }
+
   async findPaginated(
     query: FindCharactersQuery,
   ): Promise<{ items: Character[]; total: number }> {

@@ -68,3 +68,16 @@ export class UnsupportedMediaTypeException extends DomainException {
     });
   }
 }
+
+export class MediaStorageUnavailableException extends DomainException {
+  constructor(internalMessage = 'S3 storage service is unavailable') {
+    super({
+      code: 'media_storage_unavailable',
+      httpStatus: HttpStatus.SERVICE_UNAVAILABLE,
+      userMessage:
+        'El servicio de almacenamiento de archivos no está disponible en este momento.',
+      retryable: true,
+      internalMessage,
+    });
+  }
+}

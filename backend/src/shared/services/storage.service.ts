@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   InvalidObjectPathException,
   MediaNotFoundException,
+  MediaStorageUnavailableException,
   S3StorageDisabledException,
 } from '../exceptions/media.exceptions';
 
@@ -70,14 +71,18 @@ export class StorageService {
     this.assertEnabled();
     const safeObjectPath = this.validateObjectPath(objectPath);
 
-    await (this.s3Client as S3Client).send(
-      new PutObjectCommand({
-        Bucket: this.bucketName as string,
-        Key: safeObjectPath,
-        Body: bodyBytes,
-        ContentType: contentType,
-      }),
-    );
+    try {
+      await (this.s3Client as S3Client).send(
+        new PutObjectCommand({
+          Bucket: this.bucketName as string,
+          Key: safeObjectPath,
+          Body: bodyBytes,
+          ContentType: contentType,
+        }),
+      );
+    } catch {
+      throw new MediaStorageUnavailableException('S3 putObject request failed');
+    }
   }
 
   async getObject(rawObjectPath: string): Promise<StoredObjectPayload> {
@@ -105,8 +110,36 @@ export class StorageService {
       if (caughtError instanceof MediaNotFoundException) {
         throw caughtError;
       }
-      throw new MediaNotFoundException();
+      if (this.isNotFoundStorageError(caughtError)) {
+        throw new MediaNotFoundException();
+      }
+      throw new MediaStorageUnavailableException('S3 getObject request failed');
     }
+  }
+
+  private isNotFoundStorageError(caughtError: unknown): boolean {
+    if (typeof caughtError !== 'object' || caughtError === null) {
+      return false;
+    }
+
+    const candidateError = caughtError as {
+      name?: unknown;
+      Code?: unknown;
+      $metadata?: { httpStatusCode?: unknown };
+    };
+    const errorName =
+      typeof candidateError.name === 'string' ? candidateError.name : '';
+    const errorCode =
+      typeof candidateError.Code === 'string' ? candidateError.Code : '';
+    const httpStatusCode = candidateError.$metadata?.httpStatusCode;
+
+    return (
+      errorName === 'NoSuchKey' ||
+      errorName === 'NotFound' ||
+      errorCode === 'NoSuchKey' ||
+      errorCode === 'NotFound' ||
+      httpStatusCode === 404
+    );
   }
 
   private assertNonEmptySafePath(candidatePath: string): void {

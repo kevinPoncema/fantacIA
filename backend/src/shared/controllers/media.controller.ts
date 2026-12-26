@@ -55,11 +55,16 @@ export class MediaController {
 
   @Get('object')
   async getObject(
+    @CurrentUser() currentUser: AuthenticatedUser,
     @Query('path') rawPath: string,
     @Res() response: Response,
   ): Promise<void> {
-    const storedObject = await this.mediaService.getObject(rawPath ?? '');
+    const storedObject = await this.mediaService.getObject(
+      currentUser.userId,
+      rawPath ?? '',
+    );
     response.setHeader('Content-Type', storedObject.contentType);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Cache-Control', 'private, max-age=3600');
     response.status(HttpStatus.OK).send(storedObject.bodyBytes);
   }

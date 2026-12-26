@@ -33,6 +33,10 @@ export class UserRepository {
     return this.ormRepository.findOne({ where: { username } });
   }
 
+  existsByAvatarUrl(avatarUrl: string): Promise<boolean> {
+    return this.ormRepository.exists({ where: { avatarUrl } });
+  }
+
   findByEmailWithPasswordHash(normalizedEmail: string): Promise<User | null> {
     return this.ormRepository
       .createQueryBuilder('user')
