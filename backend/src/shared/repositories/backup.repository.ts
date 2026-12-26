@@ -22,6 +22,8 @@ import { MemorySummary } from '../entities/memory-summary.entity';
 import { Message } from '../entities/message.entity';
 import { Persona } from '../entities/persona.entity';
 import { Tag } from '../entities/tag.entity';
+import { InvalidBackupPayloadException } from '../exceptions/backup.exceptions';
+import { normalizeSlug } from '../services/slug.helper';
 
 export interface ExportedGameStateRow {
   chatId: string;
@@ -481,20 +483,40 @@ export class BackupRepository {
     bundle: BackupImportBundle,
   ): Promise<Map<string, string>> {
     const tagIdMap = new Map<string, string>();
+    const tagIdBySlug = new Map<string, string>();
+
     for (const rawTag of bundle.tags) {
+      const normalizedSlug = normalizeSlug(rawTag.slug);
+      if (normalizedSlug.length === 0) {
+        throw new InvalidBackupPayloadException('Invalid tag slug in backup');
+      }
+
+      const cachedTagId = tagIdBySlug.get(normalizedSlug);
+      if (cachedTagId) {
+        tagIdMap.set(rawTag.id, cachedTagId);
+        continue;
+      }
+
       const existingTag = await entityManager.findOne(Tag, {
-        where: { slug: rawTag.slug },
+        where: { slug: normalizedSlug },
       });
       if (existingTag) {
+        tagIdBySlug.set(normalizedSlug, existingTag.id);
         tagIdMap.set(rawTag.id, existingTag.id);
         continue;
       }
+
       const createdTag = await entityManager.save(
         Tag,
-        entityManager.create(Tag, { name: rawTag.name, slug: rawTag.slug }),
+        entityManager.create(Tag, {
+          name: rawTag.name,
+          slug: normalizedSlug,
+        }),
       );
+      tagIdBySlug.set(normalizedSlug, createdTag.id);
       tagIdMap.set(rawTag.id, createdTag.id);
     }
+
     return tagIdMap;
   }
 
@@ -549,9 +571,17 @@ export class BackupRepository {
     let insertedCount = 0;
 
     for (const rawEntry of bundle.lorebookEntries) {
-      const mappedCharacterId = rawEntry.characterId
-        ? (characterIdMap.get(rawEntry.characterId) ?? null)
-        : null;
+      let mappedCharacterId: string | null = null;
+      if (rawEntry.characterId !== undefined && rawEntry.characterId !== null) {
+        const resolvedCharacterId = characterIdMap.get(rawEntry.characterId);
+        if (!resolvedCharacterId) {
+          throw new InvalidBackupPayloadException(
+            'Lorebook entry references an unknown characterId in backup',
+          );
+        }
+        mappedCharacterId = resolvedCharacterId;
+      }
+
       await entityManager.save(
         LorebookEntry,
         entityManager.create(LorebookEntry, {
@@ -640,12 +670,19 @@ export class BackupRepository {
     chatIdMap: Map<string, string>,
   ): Promise<number> {
     let insertedCount = 0;
+    const chatModeByOldId = new Map(
+      bundle.chats.map((rawChat) => [rawChat.id, rawChat.mode]),
+    );
 
     for (const rawState of bundle.gameStates) {
       const newChatId = chatIdMap.get(rawState.chatId);
-      if (!newChatId) {
-        continue;
+      const targetChatMode = chatModeByOldId.get(rawState.chatId);
+      if (!newChatId || targetChatMode !== 'roleplay_game') {
+        throw new InvalidBackupPayloadException(
+          'GameState can only be attached to a roleplay_game chat in backup',
+        );
       }
+
       await entityManager.query(
         `INSERT INTO game_states (chat_id, location, current_objective, attributes, inventory, npc_notes, active_statuses, previous_turn_snapshot)
          VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb, NULL)`,

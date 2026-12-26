@@ -9,7 +9,10 @@ import {
   Post,
   Query,
   Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
@@ -78,10 +81,16 @@ export class BackupController {
 
   @Post('import')
   @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FileInterceptor('file'))
   importBackup(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Body() rawPayload: unknown,
+    @UploadedFile() uploadedFile?: Express.Multer.File,
   ): Promise<BackupImportResultView> {
-    return this.backupService.importBackup(currentUser.userId, rawPayload);
+    return this.backupService.importBackup(
+      currentUser.userId,
+      rawPayload,
+      uploadedFile?.buffer,
+    );
   }
 }

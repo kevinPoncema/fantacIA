@@ -1,7 +1,20 @@
 import { Injectable } from '@nestjs/common';
+import { AiService } from '../../ai/services/ai.service';
 import type { Character } from '../entities/character.entity';
 import type { ChatCharacter } from '../entities/chat-character.entity';
 import type { Chat } from '../entities/chat.entity';
+import type {
+  AvatarSource,
+  CharacterStatus,
+  CharacterVisibility,
+  ChatCharacterRole,
+  ChatMode,
+  DiceBiasMode,
+  ImageGenerationMeta,
+  MessageRpgEvent,
+  MessageSenderRole,
+  MessageStatus,
+} from '../entities/domain.types';
 import type { LorebookEntry } from '../entities/lorebook-entry.entity';
 import type { MemorySummary } from '../entities/memory-summary.entity';
 import type { Message } from '../entities/message.entity';
@@ -17,13 +30,49 @@ import {
   type ExportedGameStateRow,
   type ImportedCounts,
 } from '../repositories/backup.repository';
-import { normalizeSlug } from './avatar-url.helper';
 import { CharacterService } from './character.service';
 import { ChatBaseService } from './chat-base.service';
+import { normalizeSlug } from './slug.helper';
 
 const SUPPORTED_SCHEMA_VERSION = '1.0';
 const SUPPORTED_EXPORT_TYPES = ['character', 'chat', 'full_backup'] as const;
 type BackupExportType = (typeof SUPPORTED_EXPORT_TYPES)[number];
+
+const VALID_CHAT_MODES: readonly ChatMode[] = ['standard_chat', 'roleplay_game'];
+const VALID_CHARACTER_VISIBILITIES: readonly CharacterVisibility[] = [
+  'public',
+  'private',
+];
+const VALID_CHARACTER_STATUSES: readonly CharacterStatus[] = [
+  'active',
+  'archived',
+];
+const VALID_AVATAR_SOURCES: readonly AvatarSource[] = [
+  'external_url',
+  's3_storage',
+  'ai_generated',
+];
+const VALID_CHAT_CHARACTER_ROLES: readonly ChatCharacterRole[] = [
+  'game_master',
+  'primary',
+  'companion',
+];
+const VALID_MESSAGE_SENDER_ROLES: readonly MessageSenderRole[] = [
+  'user',
+  'assistant',
+  'system',
+];
+const VALID_MESSAGE_STATUSES: readonly MessageStatus[] = [
+  'valid',
+  'invalidated',
+  'failed',
+  'incomplete',
+];
+const VALID_DICE_BIAS_MODES: readonly DiceBiasMode[] = [
+  'fair',
+  'favorable',
+  'epic',
+];
 
 interface RawBackupEnvelope {
   schemaVersion?: unknown;
@@ -43,6 +92,7 @@ export class BackupService {
     private readonly backupRepository: BackupRepository,
     private readonly characterService: CharacterService,
     private readonly chatBaseService: ChatBaseService,
+    private readonly aiService: AiService,
   ) {}
 
   async exportCharacter(userId: string, characterId: string) {
@@ -160,8 +210,12 @@ export class BackupService {
   async importBackup(
     userId: string,
     rawEnvelope: unknown,
+    uploadedFileBuffer?: Buffer,
   ): Promise<BackupImportResultView> {
-    const { exportType, dataRecord } = this.validateEnvelope(rawEnvelope);
+    const resolvedEnvelope = uploadedFileBuffer
+      ? this.parseUploadedBackupFile(uploadedFileBuffer)
+      : rawEnvelope;
+    const { exportType, dataRecord } = this.validateEnvelope(resolvedEnvelope);
     const normalizedBundle = this.buildImportBundle(
       userId,
       exportType,
@@ -177,11 +231,21 @@ export class BackupService {
     };
   }
 
+  private parseUploadedBackupFile(fileBuffer: Buffer): unknown {
+    try {
+      return JSON.parse(fileBuffer.toString('utf8')) as unknown;
+    } catch {
+      throw new InvalidBackupPayloadException(
+        'Uploaded backup file does not contain valid JSON',
+      );
+    }
+  }
+
   private validateEnvelope(rawEnvelope: unknown): {
     exportType: BackupExportType;
     dataRecord: Record<string, unknown>;
   } {
-    if (typeof rawEnvelope !== 'object' || rawEnvelope === null) {
+    if (!this.isPlainObject(rawEnvelope)) {
       throw new InvalidBackupPayloadException('Backup root must be a JSON object');
     }
 
@@ -197,13 +261,13 @@ export class BackupService {
       throw new InvalidBackupPayloadException('Unsupported exportType value');
     }
 
-    if (typeof envelope.data !== 'object' || envelope.data === null) {
+    if (!this.isPlainObject(envelope.data)) {
       throw new InvalidBackupPayloadException('Missing backup data object');
     }
 
     return {
       exportType: envelope.exportType as BackupExportType,
-      dataRecord: envelope.data as Record<string, unknown>,
+      dataRecord: envelope.data,
     };
   }
 
@@ -213,16 +277,15 @@ export class BackupService {
     dataRecord: Record<string, unknown>,
   ): BackupImportBundle {
     if (exportType === 'character') {
-      const singleCharacter = dataRecord.character;
-      if (typeof singleCharacter !== 'object' || singleCharacter === null) {
+      if (!this.isPlainObject(dataRecord.character)) {
         throw new InvalidBackupPayloadException('Missing character object');
       }
       return {
         userId,
         personas: [],
-        tags: this.readArray(dataRecord.tags),
-        characters: [singleCharacter as BackupImportBundle['characters'][number]],
-        lorebookEntries: this.readArray(dataRecord.lorebookEntries),
+        tags: this.validateTags(dataRecord.tags),
+        characters: [this.validateCharacterItem(dataRecord.character)],
+        lorebookEntries: this.validateLorebookEntries(dataRecord.lorebookEntries),
         chats: [],
         chatCharacters: [],
         gameStates: [],
@@ -232,50 +295,621 @@ export class BackupService {
     }
 
     if (exportType === 'chat') {
-      const singleChat = dataRecord.chat;
-      if (typeof singleChat !== 'object' || singleChat === null) {
+      if (!this.isPlainObject(dataRecord.chat)) {
         throw new InvalidBackupPayloadException('Missing chat object');
       }
-      const singleGameState = dataRecord.gameState;
+      const rawGameStates =
+        dataRecord.gameState !== undefined && dataRecord.gameState !== null
+          ? [dataRecord.gameState]
+          : [];
       return {
         userId,
         personas: [],
-        tags: this.readArray(dataRecord.tags),
-        characters: this.readArray(dataRecord.characters),
-        lorebookEntries: this.readArray(dataRecord.lorebookEntries),
-        chats: [singleChat as BackupImportBundle['chats'][number]],
-        chatCharacters: this.readArray(dataRecord.chatCharacters),
-        gameStates:
-          typeof singleGameState === 'object' && singleGameState !== null
-            ? [singleGameState as BackupImportBundle['gameStates'][number]]
-            : [],
-        memorySummaries: this.readArray(dataRecord.memorySummaries),
-        messages: this.readArray(dataRecord.messages),
+        tags: this.validateTags(dataRecord.tags),
+        characters: this.validateCharacters(dataRecord.characters),
+        lorebookEntries: this.validateLorebookEntries(dataRecord.lorebookEntries),
+        chats: [this.validateChatItem(dataRecord.chat)],
+        chatCharacters: this.validateChatCharacters(dataRecord.chatCharacters),
+        gameStates: this.validateGameStates(rawGameStates),
+        memorySummaries: this.validateMemorySummaries(dataRecord.memorySummaries),
+        messages: this.validateMessages(dataRecord.messages),
       };
     }
 
     return {
       userId,
-      personas: this.readArray(dataRecord.personas),
-      tags: this.readArray(dataRecord.tags),
-      characters: this.readArray(dataRecord.characters),
-      lorebookEntries: this.readArray(dataRecord.lorebookEntries),
-      chats: this.readArray(dataRecord.chats),
-      chatCharacters: this.readArray(dataRecord.chatCharacters),
-      gameStates: this.readArray(dataRecord.gameStates),
-      memorySummaries: this.readArray(dataRecord.memorySummaries),
-      messages: this.readArray(dataRecord.messages),
+      personas: this.validatePersonas(dataRecord.personas),
+      tags: this.validateTags(dataRecord.tags),
+      characters: this.validateCharacters(dataRecord.characters),
+      lorebookEntries: this.validateLorebookEntries(dataRecord.lorebookEntries),
+      chats: this.validateChats(dataRecord.chats),
+      chatCharacters: this.validateChatCharacters(dataRecord.chatCharacters),
+      gameStates: this.validateGameStates(dataRecord.gameStates),
+      memorySummaries: this.validateMemorySummaries(dataRecord.memorySummaries),
+      messages: this.validateMessages(dataRecord.messages),
     };
   }
 
-  private readArray<T>(rawValue: unknown): T[] {
+  private validatePersonas(rawValue: unknown): BackupImportBundle['personas'] {
+    return this.readRawArray(rawValue, 'personas').map((entry) => {
+      const record = this.assertPlainObject(entry, 'persona');
+      return {
+        id: this.readRequiredNonEmptyString(record, 'id', 'persona'),
+        name: this.readRequiredNonEmptyString(record, 'name', 'persona'),
+        pronouns: this.readOptionalNullableString(record, 'pronouns', 'persona'),
+        description: this.readOptionalNullableString(
+          record,
+          'description',
+          'persona',
+        ),
+      };
+    });
+  }
+
+  private validateTags(rawValue: unknown): BackupImportBundle['tags'] {
+    return this.readRawArray(rawValue, 'tags').map((entry) => {
+      const record = this.assertPlainObject(entry, 'tag');
+      const id = this.readRequiredNonEmptyString(record, 'id', 'tag');
+      const name = this.readRequiredNonEmptyString(record, 'name', 'tag');
+      const rawSlug = this.readOptionalNullableString(record, 'slug', 'tag');
+      const normalizedSlug = normalizeSlug(rawSlug ?? name);
+      if (normalizedSlug.length === 0) {
+        throw new InvalidBackupPayloadException('Invalid tag slug in backup');
+      }
+      return { id, name, slug: normalizedSlug };
+    });
+  }
+
+  private validateCharacters(
+    rawValue: unknown,
+  ): BackupImportBundle['characters'] {
+    return this.readRawArray(rawValue, 'characters').map((entry) =>
+      this.validateCharacterItem(entry),
+    );
+  }
+
+  private validateCharacterItem(
+    entry: unknown,
+  ): BackupImportBundle['characters'][number] {
+    const record = this.assertPlainObject(entry, 'character');
+    const rawMeta = record.imageGenerationMeta;
+    if (rawMeta !== undefined && rawMeta !== null && !this.isPlainObject(rawMeta)) {
+      throw new InvalidBackupPayloadException(
+        'Invalid character.imageGenerationMeta',
+      );
+    }
+
+    return {
+      id: this.readRequiredNonEmptyString(record, 'id', 'character'),
+      name: this.readRequiredNonEmptyString(record, 'name', 'character'),
+      introduction: this.readRequiredString(
+        record,
+        'introduction',
+        'character',
+      ),
+      personality: this.readRequiredNonEmptyString(
+        record,
+        'personality',
+        'character',
+      ),
+      welcomeMessage: this.readRequiredString(
+        record,
+        'welcomeMessage',
+        'character',
+      ),
+      suggestedMode: this.readRequiredEnum(
+        record,
+        'suggestedMode',
+        VALID_CHAT_MODES,
+        'character',
+      ),
+      visibility: this.readRequiredEnum(
+        record,
+        'visibility',
+        VALID_CHARACTER_VISIBILITIES,
+        'character',
+      ),
+      allowDerivatives: this.readOptionalBoolean(
+        record,
+        'allowDerivatives',
+        false,
+        'character',
+      ),
+      status: this.readOptionalEnum(
+        record,
+        'status',
+        VALID_CHARACTER_STATUSES,
+        'active',
+        'character',
+      ),
+      avatarSource: this.readRequiredEnum(
+        record,
+        'avatarSource',
+        VALID_AVATAR_SOURCES,
+        'character',
+      ),
+      avatarReference: this.readRequiredNonEmptyString(
+        record,
+        'avatarReference',
+        'character',
+      ),
+      imageGenerationMeta: (rawMeta ?? null) as ImageGenerationMeta | null,
+      tagIds: this.readOptionalStringArray(record, 'tagIds', 'character'),
+    };
+  }
+
+  private validateLorebookEntries(
+    rawValue: unknown,
+  ): BackupImportBundle['lorebookEntries'] {
+    return this.readRawArray(rawValue, 'lorebookEntries').map((entry) => {
+      const record = this.assertPlainObject(entry, 'lorebookEntry');
+      const priority = this.readOptionalInteger(
+        record,
+        'priority',
+        10,
+        'lorebookEntry',
+      );
+      return {
+        id: this.readRequiredNonEmptyString(record, 'id', 'lorebookEntry'),
+        characterId: this.readOptionalNullableString(
+          record,
+          'characterId',
+          'lorebookEntry',
+        ),
+        title: this.readRequiredNonEmptyString(record, 'title', 'lorebookEntry'),
+        content: this.readRequiredNonEmptyString(
+          record,
+          'content',
+          'lorebookEntry',
+        ),
+        keywords: this.readOptionalStringArray(
+          record,
+          'keywords',
+          'lorebookEntry',
+        ),
+        priority,
+        isEnabled: this.readOptionalBoolean(
+          record,
+          'isEnabled',
+          true,
+          'lorebookEntry',
+        ),
+      };
+    });
+  }
+
+  private validateChats(rawValue: unknown): BackupImportBundle['chats'] {
+    return this.readRawArray(rawValue, 'chats').map((entry) =>
+      this.validateChatItem(entry),
+    );
+  }
+
+  private validateChatItem(
+    entry: unknown,
+  ): BackupImportBundle['chats'][number] {
+    const record = this.assertPlainObject(entry, 'chat');
+    const maxOutputTokens =
+      record.maxOutputTokens === undefined
+        ? 600
+        : this.readRequiredPositiveInt(record, 'maxOutputTokens', 'chat');
+    const lastActivityAt = this.readOptionalNullableString(
+      record,
+      'lastActivityAt',
+      'chat',
+    );
+    if (lastActivityAt && Number.isNaN(Date.parse(lastActivityAt))) {
+      throw new InvalidBackupPayloadException('Invalid chat.lastActivityAt date');
+    }
+
+    return {
+      id: this.readRequiredNonEmptyString(record, 'id', 'chat'),
+      personaId: this.readOptionalNullableString(record, 'personaId', 'chat'),
+      personaSnapshot: this.readOptionalNullableString(
+        record,
+        'personaSnapshot',
+        'chat',
+      ),
+      title: this.readOptionalNullableString(record, 'title', 'chat'),
+      mode: this.readRequiredEnum(record, 'mode', VALID_CHAT_MODES, 'chat'),
+      activeProvider: this.readRequiredEnum(
+        record,
+        'activeProvider',
+        this.aiService.getSupportedProviders(),
+        'chat',
+      ),
+      activeModelKey: this.readRequiredNonEmptyString(
+        record,
+        'activeModelKey',
+        'chat',
+      ),
+      maxOutputTokens,
+      diceBiasMode: this.readOptionalEnum(
+        record,
+        'diceBiasMode',
+        VALID_DICE_BIAS_MODES,
+        'fair',
+        'chat',
+      ),
+      ...(lastActivityAt ? { lastActivityAt } : {}),
+    };
+  }
+
+  private validateChatCharacters(
+    rawValue: unknown,
+  ): BackupImportBundle['chatCharacters'] {
+    return this.readRawArray(rawValue, 'chatCharacters').map((entry) => {
+      const record = this.assertPlainObject(entry, 'chatCharacter');
+      return {
+        id: this.readRequiredNonEmptyString(record, 'id', 'chatCharacter'),
+        chatId: this.readRequiredNonEmptyString(
+          record,
+          'chatId',
+          'chatCharacter',
+        ),
+        characterId: this.readRequiredNonEmptyString(
+          record,
+          'characterId',
+          'chatCharacter',
+        ),
+        roleInChat: this.readOptionalEnum(
+          record,
+          'roleInChat',
+          VALID_CHAT_CHARACTER_ROLES,
+          'primary',
+          'chatCharacter',
+        ),
+        isActiveInScene: this.readOptionalBoolean(
+          record,
+          'isActiveInScene',
+          true,
+          'chatCharacter',
+        ),
+        localNotes: this.readOptionalNullableString(
+          record,
+          'localNotes',
+          'chatCharacter',
+        ),
+      };
+    });
+  }
+
+  private validateGameStates(
+    rawValue: unknown,
+  ): BackupImportBundle['gameStates'] {
+    return this.readRawArray(rawValue, 'gameStates').map((entry) => {
+      const record = this.assertPlainObject(entry, 'gameState');
+      const location = this.readOptionalNullableString(
+        record,
+        'location',
+        'gameState',
+      );
+      if (location && location.length > 160) {
+        throw new InvalidBackupPayloadException(
+          'gameState.location exceeds 160 characters',
+        );
+      }
+
+      return {
+        chatId: this.readRequiredNonEmptyString(record, 'chatId', 'gameState'),
+        location,
+        currentObjective: this.readOptionalNullableString(
+          record,
+          'currentObjective',
+          'gameState',
+        ),
+        attributes: this.readRawArray(record.attributes, 'gameState.attributes'),
+        inventory: this.readRawArray(record.inventory, 'gameState.inventory'),
+        npcNotes: this.readRawArray(record.npcNotes, 'gameState.npcNotes'),
+        activeStatuses: this.readOptionalStringArray(
+          record,
+          'activeStatuses',
+          'gameState',
+        ),
+      };
+    });
+  }
+
+  private validateMemorySummaries(
+    rawValue: unknown,
+  ): BackupImportBundle['memorySummaries'] {
+    return this.readRawArray(rawValue, 'memorySummaries').map((entry) => {
+      const record = this.assertPlainObject(entry, 'memorySummary');
+      const startSequence = this.readRequiredPositiveInt(
+        record,
+        'startSequence',
+        'memorySummary',
+      );
+      const endSequence = this.readRequiredPositiveInt(
+        record,
+        'endSequence',
+        'memorySummary',
+      );
+      if (endSequence < startSequence) {
+        throw new InvalidBackupPayloadException(
+          'memorySummary.endSequence must be >= startSequence',
+        );
+      }
+      const tokenCount =
+        this.readOptionalNonNegativeInt(record, 'tokenCount', 'memorySummary') ??
+        0;
+
+      return {
+        id: this.readRequiredNonEmptyString(record, 'id', 'memorySummary'),
+        chatId: this.readRequiredNonEmptyString(
+          record,
+          'chatId',
+          'memorySummary',
+        ),
+        summaryText: this.readRequiredNonEmptyString(
+          record,
+          'summaryText',
+          'memorySummary',
+        ),
+        startSequence,
+        endSequence,
+        tokenCount,
+      };
+    });
+  }
+
+  private validateMessages(rawValue: unknown): BackupImportBundle['messages'] {
+    return this.readRawArray(rawValue, 'messages').map((entry) => {
+      const record = this.assertPlainObject(entry, 'message');
+      const rawRpgEvent = record.rpgEvent;
+      if (
+        rawRpgEvent !== undefined &&
+        rawRpgEvent !== null &&
+        !this.isPlainObject(rawRpgEvent)
+      ) {
+        throw new InvalidBackupPayloadException('Invalid message.rpgEvent');
+      }
+
+      return {
+        id: this.readRequiredNonEmptyString(record, 'id', 'message'),
+        chatId: this.readRequiredNonEmptyString(record, 'chatId', 'message'),
+        chatCharacterId: this.readOptionalNullableString(
+          record,
+          'chatCharacterId',
+          'message',
+        ),
+        sequence: this.readRequiredPositiveInt(record, 'sequence', 'message'),
+        senderRole: this.readRequiredEnum(
+          record,
+          'senderRole',
+          VALID_MESSAGE_SENDER_ROLES,
+          'message',
+        ),
+        content: this.readRequiredString(record, 'content', 'message'),
+        status: this.readOptionalEnum(
+          record,
+          'status',
+          VALID_MESSAGE_STATUSES,
+          'valid',
+          'message',
+        ),
+        providerModelId: this.readOptionalNullableString(
+          record,
+          'providerModelId',
+          'message',
+        ),
+        promptTokens: this.readOptionalNonNegativeInt(
+          record,
+          'promptTokens',
+          'message',
+        ),
+        completionTokens: this.readOptionalNonNegativeInt(
+          record,
+          'completionTokens',
+          'message',
+        ),
+        estimatedCostUsd: this.readOptionalNullableString(
+          record,
+          'estimatedCostUsd',
+          'message',
+        ),
+        rpgEvent: (rawRpgEvent ?? null) as MessageRpgEvent | null,
+        isSummarized: this.readOptionalBoolean(
+          record,
+          'isSummarized',
+          false,
+          'message',
+        ),
+      };
+    });
+  }
+
+  private isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  private assertPlainObject(
+    value: unknown,
+    sectionName: string,
+  ): Record<string, unknown> {
+    if (!this.isPlainObject(value)) {
+      throw new InvalidBackupPayloadException(
+        `Expected object entry in ${sectionName}`,
+      );
+    }
+    return value;
+  }
+
+  private readRawArray(rawValue: unknown, sectionName: string): unknown[] {
     if (rawValue === undefined || rawValue === null) {
       return [];
     }
     if (!Array.isArray(rawValue)) {
-      throw new InvalidBackupPayloadException('Expected array in backup section');
+      throw new InvalidBackupPayloadException(
+        `Expected array in backup section ${sectionName}`,
+      );
     }
-    return rawValue as T[];
+    return rawValue;
+  }
+
+  private readRequiredNonEmptyString(
+    record: Record<string, unknown>,
+    fieldName: string,
+    sectionName: string,
+  ): string {
+    const value = record[fieldName];
+    if (typeof value !== 'string' || value.trim().length === 0) {
+      throw new InvalidBackupPayloadException(
+        `Missing or invalid ${sectionName}.${fieldName}`,
+      );
+    }
+    return value.trim();
+  }
+
+  private readRequiredString(
+    record: Record<string, unknown>,
+    fieldName: string,
+    sectionName: string,
+  ): string {
+    const value = record[fieldName];
+    if (typeof value !== 'string') {
+      throw new InvalidBackupPayloadException(
+        `Missing or invalid ${sectionName}.${fieldName}`,
+      );
+    }
+    return value;
+  }
+
+  private readOptionalNullableString(
+    record: Record<string, unknown>,
+    fieldName: string,
+    sectionName: string,
+  ): string | null {
+    const value = record[fieldName];
+    if (value === undefined || value === null) {
+      return null;
+    }
+    if (typeof value !== 'string') {
+      throw new InvalidBackupPayloadException(
+        `Invalid ${sectionName}.${fieldName}`,
+      );
+    }
+    return value;
+  }
+
+  private readRequiredEnum<T extends string>(
+    record: Record<string, unknown>,
+    fieldName: string,
+    allowedValues: readonly T[],
+    sectionName: string,
+  ): T {
+    const value = record[fieldName];
+    if (typeof value !== 'string' || !allowedValues.includes(value as T)) {
+      throw new InvalidBackupPayloadException(
+        `Invalid enum value for ${sectionName}.${fieldName}`,
+      );
+    }
+    return value as T;
+  }
+
+  private readOptionalEnum<T extends string>(
+    record: Record<string, unknown>,
+    fieldName: string,
+    allowedValues: readonly T[],
+    defaultValue: T,
+    sectionName: string,
+  ): T {
+    const value = record[fieldName];
+    if (value === undefined || value === null) {
+      return defaultValue;
+    }
+    if (typeof value !== 'string' || !allowedValues.includes(value as T)) {
+      throw new InvalidBackupPayloadException(
+        `Invalid enum value for ${sectionName}.${fieldName}`,
+      );
+    }
+    return value as T;
+  }
+
+  private readOptionalBoolean(
+    record: Record<string, unknown>,
+    fieldName: string,
+    defaultValue: boolean,
+    sectionName: string,
+  ): boolean {
+    const value = record[fieldName];
+    if (value === undefined || value === null) {
+      return defaultValue;
+    }
+    if (typeof value !== 'boolean') {
+      throw new InvalidBackupPayloadException(
+        `Expected boolean for ${sectionName}.${fieldName}`,
+      );
+    }
+    return value;
+  }
+
+  private readRequiredPositiveInt(
+    record: Record<string, unknown>,
+    fieldName: string,
+    sectionName: string,
+  ): number {
+    const value = record[fieldName];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+      throw new InvalidBackupPayloadException(
+        `Expected positive integer for ${sectionName}.${fieldName}`,
+      );
+    }
+    return value;
+  }
+
+  private readOptionalNonNegativeInt(
+    record: Record<string, unknown>,
+    fieldName: string,
+    sectionName: string,
+  ): number | null {
+    const value = record[fieldName];
+    if (value === undefined || value === null) {
+      return null;
+    }
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+      throw new InvalidBackupPayloadException(
+        `Expected non-negative integer for ${sectionName}.${fieldName}`,
+      );
+    }
+    return value;
+  }
+
+  private readOptionalInteger(
+    record: Record<string, unknown>,
+    fieldName: string,
+    defaultValue: number,
+    sectionName: string,
+  ): number {
+    const value = record[fieldName];
+    if (value === undefined || value === null) {
+      return defaultValue;
+    }
+    if (typeof value !== 'number' || !Number.isInteger(value)) {
+      throw new InvalidBackupPayloadException(
+        `Expected integer for ${sectionName}.${fieldName}`,
+      );
+    }
+    return value;
+  }
+
+  private readOptionalStringArray(
+    record: Record<string, unknown>,
+    fieldName: string,
+    sectionName: string,
+  ): string[] {
+    const value = record[fieldName];
+    if (value === undefined || value === null) {
+      return [];
+    }
+    if (
+      !Array.isArray(value) ||
+      !value.every((entry) => typeof entry === 'string')
+    ) {
+      throw new InvalidBackupPayloadException(
+        `Expected string array for ${sectionName}.${fieldName}`,
+      );
+    }
+    return value;
   }
 
   private mapPersona(persona: Persona) {
