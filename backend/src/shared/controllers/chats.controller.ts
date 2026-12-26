@@ -23,10 +23,14 @@ import {
   type ChatUsageView,
   type MemorySummaryView,
 } from '../services/chat-base.service';
+import { MemoryCompactionService } from '../services/memory-compaction.service';
 
 @Controller('chats')
 export class ChatsController {
-  constructor(private readonly chatBaseService: ChatBaseService) {}
+  constructor(
+    private readonly chatBaseService: ChatBaseService,
+    private readonly memoryCompactionService: MemoryCompactionService,
+  ) {}
 
   @Get()
   listChats(
@@ -109,7 +113,7 @@ export class ChatsController {
     @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
     @Res({ passthrough: true }) response: Response,
   ): Promise<MemorySummaryView | undefined> {
-    const createdSummary = await this.chatBaseService.compactMemory(
+    const createdSummary = await this.memoryCompactionService.compactMemory(
       currentUser.userId,
       chatId,
     );

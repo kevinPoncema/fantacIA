@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { MulterModule } from '@nestjs/platform-express';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AiModule } from '../ai/ai.module';
 import { AesGcmService } from '../common/crypto/aes-gcm.service';
@@ -40,6 +41,7 @@ import { PersonaRepository } from './repositories/persona.repository';
 import { SessionRepository } from './repositories/session.repository';
 import { TagRepository } from './repositories/tag.repository';
 import { UserRepository } from './repositories/user.repository';
+import { AiCredentialResolverService } from './services/ai-credential-resolver.service';
 import { AuthService } from './services/auth.service';
 import { BackupService } from './services/backup.service';
 import { CharacterService } from './services/character.service';
@@ -48,10 +50,12 @@ import { ChatGenerationLockService } from './services/chat-generation-lock.servi
 import { LorebookMatcherService } from './services/lorebook-matcher.service';
 import { LorebookService } from './services/lorebook.service';
 import { MediaService } from './services/media.service';
+import { MemoryCompactionService } from './services/memory-compaction.service';
 import { PersonaService } from './services/persona.service';
 import { SettingsService } from './services/settings.service';
 import { StorageService } from './services/storage.service';
 import { TagService } from './services/tag.service';
+import { TurnStreamSupportService } from './services/turn-stream-support.service';
 
 const SHARED_ENTITIES = [
   User,
@@ -79,7 +83,22 @@ const SHARED_ENTITIES = [
         signOptions: {
           algorithm: 'HS256',
         },
+        verifyOptions: {
+          algorithms: ['HS256'],
+        },
       }),
+    }),
+    MulterModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const maxUploadMb = configService.get<number>('MEDIA_MAX_UPLOAD_MB', 5);
+        return {
+          limits: {
+            fileSize: maxUploadMb * 1024 * 1024,
+            files: 1,
+          },
+        };
+      },
     }),
   ],
   controllers: [
@@ -113,6 +132,7 @@ const SHARED_ENTITIES = [
     MessageRepository,
     MemorySummaryRepository,
     BackupRepository,
+    AiCredentialResolverService,
     AuthService,
     SettingsService,
     PersonaService,
@@ -122,8 +142,10 @@ const SHARED_ENTITIES = [
     LorebookMatcherService,
     StorageService,
     MediaService,
+    MemoryCompactionService,
     ChatBaseService,
     ChatGenerationLockService,
+    TurnStreamSupportService,
     BackupService,
   ],
   exports: [
@@ -140,11 +162,14 @@ const SHARED_ENTITIES = [
     ChatCharacterRepository,
     MessageRepository,
     MemorySummaryRepository,
+    AiCredentialResolverService,
     CharacterService,
     LorebookMatcherService,
     StorageService,
     ChatBaseService,
+    MemoryCompactionService,
     ChatGenerationLockService,
+    TurnStreamSupportService,
   ],
 })
 export class SharedModule {}

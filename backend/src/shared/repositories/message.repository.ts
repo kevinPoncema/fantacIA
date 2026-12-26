@@ -88,15 +88,19 @@ export class MessageRepository {
       });
     }
 
+    const isBackwardCursor =
+      query.beforeSequence !== undefined && query.afterSequence === undefined;
+
     const fetchedMessages = await queryBuilder
-      .orderBy('message.sequence', 'ASC')
+      .orderBy('message.sequence', isBackwardCursor ? 'DESC' : 'ASC')
       .take(query.limit + 1)
       .getMany();
 
     const hasMore = fetchedMessages.length > query.limit;
-    const items = hasMore
+    const slicedItems = hasMore
       ? fetchedMessages.slice(0, query.limit)
       : fetchedMessages;
+    const items = isBackwardCursor ? slicedItems.reverse() : slicedItems;
 
     return { items, hasMore };
   }
@@ -106,6 +110,7 @@ export class MessageRepository {
       where: {
         chatId,
         status: In(['valid', 'incomplete']),
+        isSummarized: false,
       },
       order: { sequence: 'ASC' },
     });
@@ -214,27 +219,30 @@ export class MessageRepository {
       input.estimatedCostUsd,
     );
 
-    await this.ormRepository.update(
-      { id: existingMessage.id },
-      {
-        content: mergedContent,
-        status: input.status,
-        providerModelId: input.providerModelId,
-        promptTokens: mergedPromptTokens,
-        completionTokens: mergedCompletionTokens,
-        estimatedCostUsd: mergedCostUsd,
-      },
-    );
+    return this.dataSource.transaction(async (entityManager) => {
+      await entityManager.update(
+        Message,
+        { id: existingMessage.id },
+        {
+          content: mergedContent,
+          status: input.status,
+          providerModelId: input.providerModelId,
+          promptTokens: mergedPromptTokens,
+          completionTokens: mergedCompletionTokens,
+          estimatedCostUsd: mergedCostUsd,
+        },
+      );
 
-    await this.dataSource.manager.update(
-      Chat,
-      { id: existingMessage.chatId },
-      { lastActivityAt: new Date() },
-    );
+      await entityManager.update(
+        Chat,
+        { id: existingMessage.chatId },
+        { lastActivityAt: new Date() },
+      );
 
-    return (await this.ormRepository.findOne({
-      where: { id: existingMessage.id },
-    })) as Message;
+      return (await entityManager.findOne(Message, {
+        where: { id: existingMessage.id },
+      })) as Message;
+    });
   }
 
   async markAsSummarized(messageIds: string[]): Promise<void> {
@@ -296,7 +304,7 @@ export class MessageRepository {
         statuses: ['valid', 'incomplete'],
       })
       .groupBy('message.providerModelId')
-      .orderBy('SUM(message.estimatedCostUsd)', 'DESC')
+      .orderBy('COALESCE(SUM(message.estimatedCostUsd), 0)', 'DESC')
       .getRawMany<UsageByModelAggregate>();
   }
 

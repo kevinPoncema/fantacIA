@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AiProvider } from '../../ai/catalogs/ai-provider.types';
 import { AiService } from '../../ai/services/ai.service';
-import { PromptBuilderService } from '../../ai/services/prompt-builder.service';
-import { AesGcmService } from '../../common/crypto/aes-gcm.service';
+import { clampPositiveInt } from '../../common/helpers/pagination.helper';
 import type {
   AddChatCharacterDto,
   UpdateChatCharacterDto,
@@ -21,7 +20,6 @@ import type {
 } from '../entities/domain.types';
 import type { MemorySummary } from '../entities/memory-summary.entity';
 import type { Message } from '../entities/message.entity';
-import { MissingApiKeyException } from '../exceptions/ai-credential.exceptions';
 import { CharacterArchivedException } from '../exceptions/character.exceptions';
 import {
   CharacterAlreadyInChatException,
@@ -31,17 +29,12 @@ import {
   ChatNotFoundException,
   InvalidMaxOutputTokensException,
 } from '../exceptions/chat.exceptions';
-import { AiCredentialRepository } from '../repositories/ai-credential.repository';
 import { ChatCharacterRepository } from '../repositories/chat-character.repository';
 import { ChatRepository } from '../repositories/chat.repository';
 import { MemorySummaryRepository } from '../repositories/memory-summary.repository';
 import { MessageRepository } from '../repositories/message.repository';
 import { resolveAvatarUrl } from './avatar-url.helper';
 import { CharacterService } from './character.service';
-
-const KEEP_RECENT_MESSAGES_COUNT = 12;
-const COMPACTION_MODEL_KEY = 'nemotron-3-5-lightning';
-const COMPACTION_MAX_OUTPUT_TOKENS = 400;
 
 export interface ChatCharacterSummaryView {
   chatCharacterId: string;
@@ -159,16 +152,13 @@ export class ChatBaseService {
     private readonly chatCharacterRepository: ChatCharacterRepository,
     private readonly messageRepository: MessageRepository,
     private readonly memorySummaryRepository: MemorySummaryRepository,
-    private readonly aiCredentialRepository: AiCredentialRepository,
     private readonly characterService: CharacterService,
     private readonly aiService: AiService,
-    private readonly promptBuilderService: PromptBuilderService,
-    private readonly aesGcmService: AesGcmService,
   ) {}
 
   async listChats(input: ListChatsInput) {
-    const page = this.clampPositiveInt(input.page, 1, 10_000);
-    const limit = this.clampPositiveInt(input.limit, 20, 100);
+    const page = clampPositiveInt(input.page, 1, 10_000);
+    const limit = clampPositiveInt(input.limit, 20, 100);
 
     const { items, total } = await this.chatRepository.findPaginatedByUser({
       userId: input.userId,
@@ -263,7 +253,7 @@ export class ChatBaseService {
 
   async listMessages(input: ListMessagesInput) {
     await this.getOwnedChat(input.userId, input.chatId);
-    const limit = this.clampPositiveInt(input.limit, 50, 200);
+    const limit = clampPositiveInt(input.limit, 50, 200);
 
     const { items, hasMore } = await this.messageRepository.findByCursor({
       chatId: input.chatId,
@@ -292,59 +282,6 @@ export class ChatBaseService {
     return {
       items: summaries.map((summary) => this.toMemorySummaryView(summary)),
     };
-  }
-
-  async compactMemory(
-    userId: string,
-    chatId: string,
-  ): Promise<MemorySummaryView | null> {
-    const chat = await this.getOwnedChat(userId, chatId);
-    const unsummarizedMessages =
-      await this.messageRepository.findUnsummarizedValidMessages(chatId);
-
-    const messagesToCompact = unsummarizedMessages.slice(
-      0,
-      Math.max(0, unsummarizedMessages.length - KEEP_RECENT_MESSAGES_COUNT),
-    );
-    if (messagesToCompact.length === 0) {
-      return null;
-    }
-
-    const { provider, providerModelId, decryptedApiKey } =
-      await this.resolveCompactionTarget(userId, chat);
-    const transcriptText = messagesToCompact
-      .map((message) => `${message.senderRole}: ${message.content}`)
-      .join('\n');
-
-    const completion = await this.aiService.completeText({
-      provider,
-      providerModelId,
-      decryptedApiKey,
-      maxOutputTokens: COMPACTION_MAX_OUTPUT_TOKENS,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Resume de forma concisa en español los hechos, decisiones y cambios clave del siguiente fragmento de conversación. No inventes datos.',
-        },
-        { role: 'user', content: transcriptText },
-      ],
-    });
-
-    const summaryText = completion.content.trim();
-    const createdSummary = await this.memorySummaryRepository.createSummary({
-      chatId,
-      summaryText,
-      startSequence: messagesToCompact[0].sequence,
-      endSequence: messagesToCompact[messagesToCompact.length - 1].sequence,
-      tokenCount: this.promptBuilderService.estimateTokenCount(summaryText),
-    });
-
-    await this.messageRepository.markAsSummarized(
-      messagesToCompact.map((message) => message.id),
-    );
-
-    return this.toMemorySummaryView(createdSummary);
   }
 
   async getChatUsage(userId: string, chatId: string): Promise<ChatUsageView> {
@@ -467,61 +404,6 @@ export class ChatBaseService {
       throw new ChatNotFoundException();
     }
     return chat;
-  }
-
-  private async resolveCompactionTarget(
-    userId: string,
-    chat: Chat,
-  ): Promise<{
-    provider: AiProvider;
-    providerModelId: string;
-    decryptedApiKey: string | undefined;
-  }> {
-    const targetProvider = chat.activeProvider;
-    const preferredModelKey =
-      targetProvider === 'openrouter'
-        ? COMPACTION_MODEL_KEY
-        : chat.activeModelKey;
-    const modelEntry = this.aiService.resolveActiveModel(
-      targetProvider,
-      preferredModelKey,
-    );
-
-    if (!modelEntry.requiresApiKey) {
-      return {
-        provider: targetProvider,
-        providerModelId: modelEntry.providerModelId,
-        decryptedApiKey: undefined,
-      };
-    }
-
-    const credential =
-      await this.aiCredentialRepository.findByUserAndProviderWithSecret(
-        userId,
-        targetProvider,
-      );
-    if (!credential || !credential.isActive || !credential.encryptedApiKey) {
-      throw new MissingApiKeyException();
-    }
-
-    return {
-      provider: targetProvider,
-      providerModelId: modelEntry.providerModelId,
-      decryptedApiKey: this.aesGcmService.decryptSecret(
-        credential.encryptedApiKey,
-      ),
-    };
-  }
-
-  private clampPositiveInt(
-    rawValue: number | undefined,
-    defaultValue: number,
-    maxValue: number,
-  ): number {
-    if (!rawValue || !Number.isInteger(rawValue) || rawValue < 1) {
-      return defaultValue;
-    }
-    return Math.min(rawValue, maxValue);
   }
 
   private toInboxItemView(
