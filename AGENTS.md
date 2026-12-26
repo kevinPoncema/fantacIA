@@ -11,8 +11,9 @@ Antes de proponer cambios, crear archivos o implementar una funcionalidad, **lee
 1. `docs/requerimientos.md` — Alcance funcional, modos de uso, reglas de negocio y requerimientos no funcionales.
 2. `docs/arquitectura.md` — Estructura modular, fronteras de dependencia, patrones obligatorios, seguridad BYOK, proveedores IA y despliegue.
 3. `docs/modelo-de-datos.md` — Diagrama ER, entidades, tablas, columnas, `JSONB`, índices e invariantes de persistencia.
-4. `docs/diseno-api.md` — Endpoints REST, autenticación JWT, payloads JSON, eventos SSE y códigos de error.
+4. `docs/diseño-api.md` — Endpoints REST, autenticación JWT, payloads JSON, eventos SSE y códigos de error.
 5. `docs/catalogo-modelos.md` — Selección curada de modelos de OpenRouter, variantes `:free` y asignación por rol.
+6. `docs/excepciones-dominio.md` — Catálogo vivo de excepciones de dominio personalizadas (obligatorio mantenerlo actualizado al agregar o modificar excepciones).
 
 Reglas de cumplimiento documental:
 - Si existe un conflicto entre la instrucción actual y `docs/`, **detente y señálalo** antes de escribir código.
@@ -131,12 +132,14 @@ En cualquier servicio donde una operación involucre **dos o más pasos lógicos
 - **Cambios acotados:** modifica únicamente los archivos necesarios para la tarea solicitada. No refactorices módulos ajenos ni cambies firmas públicas existentes sin indicarlo.
 - **Tipado estricto:** evita `any`; usa tipos explícitos, DTOs validados (`class-validator`) y retornos claros en métodos públicos.
 - **Comentarios:** no comentes lo evidente que ya expresan los nombres semánticos; comenta únicamente el *porqué* (invariantes, decisiones de seguridad, compensaciones técnicas).
-- **Manejo de errores explícito:** no silencies excepciones (`catch` vacíos). Sanitiza errores de terceros y mapea códigos HTTP según `docs/diseno-api.md`.
+- **Manejo de errores y excepciones de dominio:** no silencies excepciones (`catch` vacíos). **Prohibido** lanzar `new Error(...)` genérico o excepciones HTTP de NestJS dentro de servicios, helpers o adaptadores: crea y usa **excepciones de dominio personalizadas** que extiendan `DomainException` (`backend/src/common/exceptions/domain.exception.ts`). **Organízalas en un archivo por entidad o función lógica** dentro del `exceptions/` del módulo correspondiente (o `common/exceptions/` si es transversal), con nombre semántico `<entidad-o-funcion>.exceptions.ts` sin incluir `domain` en el nombre (ej.: `crypto.exceptions.ts`, `session.exceptions.ts`, `character.exceptions.ts`, `dice-roll.exceptions.ts`). Regístralas y mantén actualizado `docs/excepciones-dominio.md`, y deja que `HttpExceptionFilter` las mapee al contrato JSON de `docs/diseño-api.md`. Sanitiza siempre errores de terceros.
+- **Validaciones planas:** evita `if/else` anidados en funciones de validación o parseo; extrae métodos auxiliares `private` con retornos tempranos (*early throws*) y una sola responsabilidad.
 - **Verificación antes de finalizar:** comprueba que el cambio cumpla:
-  1. Alineación con los cinco archivos de `docs/` y fronteras entre módulos.
+  1. Alineación con los seis archivos de `docs/` y fronteras entre módulos.
   2. Idioma inglés en código/JSON/rutas y español en textos visibles de UI/errores.
   3. Nombres semánticos consistentes y sin abreviaturas crípticas.
   4. Separación estricta `Controller -> Service -> Repository` (donde aplique) y ausencia de TypeORM fuera de `repositories/`.
   5. Flujos compuestos implementados con orquestador público y auxiliares `private`.
-  6. Ausencia de fugas de API keys, cabeceras `Authorization`, tokens de sesión o `passwordHash` en respuestas, JWT, logs y exportaciones.
-  7. Compilación de tipos y pruebas relevantes en verde (o indicar con claridad si no pudieron ejecutarse).
+  6. Excepciones de dominio personalizadas que extiendan `DomainException` y estén documentadas en `docs/excepciones-dominio.md`.
+  7. Ausencia de fugas de API keys, cabeceras `Authorization`, tokens de sesión o `passwordHash` en respuestas, JWT, logs y exportaciones.
+  8. Compilación de tipos y pruebas relevantes en verde (o indicar con claridad si no pudieron ejecutarse).

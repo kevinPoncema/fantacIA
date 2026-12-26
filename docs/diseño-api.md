@@ -4,7 +4,7 @@
 **Archivo:** `docs/diseño-api.md`  
 **Versión:** 1.0  
 **Base URL:** `/api` (en desarrollo: `http://localhost:3000/api`; en Docker + Nginx: mismo origen `/api`)  
-**Relacionado con:** `docs/requerimientos.md`, `docs/modelo-de-datos.md`, `docs/arquitectura.md`, `docs/catalogo-modelos.md`
+**Relacionado con:** `docs/requerimientos.md`, `docs/modelo-de-datos.md`, `docs/arquitectura.md`, `docs/catalogo-modelos.md`, `docs/excepciones-dominio.md`
 
 ---
 

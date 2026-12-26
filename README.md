@@ -68,6 +68,7 @@ El backend se divide en cuatro bloques con dependencias unidireccionales:
 | [`docs/modelo-de-datos.md`](docs/modelo-de-datos.md) | Diagrama ER, diccionario de las 13 tablas, estructuras `JSONB`, índices e invariantes. |
 | [`docs/diseño-api.md`](docs/diseño-api.md) | Especificación REST completa, autenticación JWT + refresh cookie, protocolo SSE y códigos de error. |
 | [`docs/catalogo-modelos.md`](docs/catalogo-modelos.md) | Selección curada de modelos de OpenRouter (pago y `:free`) con costos orientativos y roles recomendados. |
+| [`docs/excepciones-dominio.md`](docs/excepciones-dominio.md) | Catálogo vivo de excepciones de dominio personalizadas vinculadas al formato de error HTTP/SSE. |
 
 ---
 

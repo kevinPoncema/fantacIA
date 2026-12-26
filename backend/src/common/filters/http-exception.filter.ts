@@ -8,17 +8,16 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
-
-interface ErrorDetail {
-  field: string;
-  reason: string;
-}
+import {
+  DomainErrorDetail,
+  DomainException,
+} from '../exceptions/domain.exception';
 
 interface ErrorResponseBody {
   error: {
     code: string;
     message: string;
-    details?: ErrorDetail[];
+    details?: DomainErrorDetail[];
     retryable: boolean;
     requestId: string;
   };
@@ -39,11 +38,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? existingRequestId.trim()
         : `req_${randomUUID().slice(0, 12)}`;
 
-    const statusCode =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
-
+    const statusCode = this.resolveStatusCode(exception);
     const payload = this.buildErrorPayload(exception, statusCode, requestId);
 
     if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
@@ -56,11 +51,33 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(statusCode).json(payload);
   }
 
+  private resolveStatusCode(exception: unknown): number {
+    if (exception instanceof DomainException) {
+      return exception.httpStatus;
+    }
+    if (exception instanceof HttpException) {
+      return exception.getStatus();
+    }
+    return HttpStatus.INTERNAL_SERVER_ERROR;
+  }
+
   private buildErrorPayload(
     exception: unknown,
     statusCode: number,
     requestId: string,
   ): ErrorResponseBody {
+    if (exception instanceof DomainException) {
+      return {
+        error: {
+          code: exception.code,
+          message: exception.userMessage,
+          ...(exception.details ? { details: exception.details } : {}),
+          retryable: exception.retryable,
+          requestId,
+        },
+      };
+    }
+
     if (exception instanceof HttpException) {
       const exceptionResponse = exception.getResponse();
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {

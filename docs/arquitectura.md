@@ -4,7 +4,7 @@
 **Archivo:** `docs/arquitectura.md`  
 **Versión:** 1.0  
 **Estado:** Aprobado como guía técnica de implementación  
-**Documentos relacionados:** `AGENTS.md` *(planificado)*, `docs/requerimientos.md`, `docs/modelo-de-datos.md`, `docs/diseño-api.md`, `docs/catalogo-modelos.md`
+**Documentos relacionados:** `AGENTS.md` *(planificado)*, `docs/requerimientos.md`, `docs/modelo-de-datos.md`, `docs/diseño-api.md`, `docs/catalogo-modelos.md`, `docs/excepciones-dominio.md`
 
 ---
 
@@ -82,6 +82,7 @@ fantasy-roleplay/
 │   ├── modelo-de-datos.md               # Diagrama ER, tablas, JSONB, índices e invariantes
 │   ├── diseño-api.md                    # Endpoints REST, JWT, payloads JSON y SSE
 │   ├── catalogo-modelos.md              # Selección curada de modelos OpenRouter
+│   ├── excepciones-dominio.md           # Catálogo vivo de excepciones de dominio personalizadas
 │   └── arquitectura.md                  # Este documento
 ├── backend/                             # NestJS + TypeORM
 │   ├── Dockerfile
@@ -95,11 +96,14 @@ fantasy-roleplay/
 │       ├── database/
 │       │   ├── data-source.ts           # Configuración CLI de migraciones TypeORM
 │       │   └── migrations/
-│       ├── common/                      # Utilidades puras, filtros, guards y tipos globales
+│       ├── common/                      # Utilidades puras, excepciones, filtros, guards y tipos globales
 │       │   ├── crypto/
 │       │   │   └── aes-gcm.service.ts   # AES-256-GCM + enmascarado + helpers de hash
+│       │   ├── exceptions/
+│       │   │   ├── domain.exception.ts  # Clase base abstracta DomainException
+│       │   │   └── crypto.exceptions.ts # Excepciones criptográficas/BYOK (un archivo por entidad/función)
 │       │   ├── filters/
-│       │   │   └── http-exception.filter.ts  # Formato estándar { error: { code, message, ... } }
+│       │   │   └── http-exception.filter.ts  # Mapea DomainException/HttpException a { error: { code, message, ... } }
 │       │   ├── guards/
 │       │   │   └── jwt-auth.guard.ts    # Valida Authorization: Bearer y estado de sesión
 │       │   ├── decorators/
@@ -419,3 +423,4 @@ Antes de dar por terminada cualquier funcionalidad o revisión de código, verif
 4. Los flujos compuestos siguen el patrón Orquestador (método público limpio + auxiliares `private`).
 5. Ninguna API key, cabecera `Authorization`, `tokenHash` ni `passwordHash` aparece en respuestas JSON, JWT, logs ni exportaciones.
 6. Todo identificador en código y respuesta JSON está en inglés; toda etiqueta, estado SSE mostrado y mensaje de error al usuario está en español.
+7. Los errores de dominio usan subclases de `DomainException` organizadas en un archivo por entidad o función lógica (`<entidad-o-funcion>.exceptions.ts`, sin `domain` en el nombre), registradas en `docs/excepciones-dominio.md` (sin `new Error(...)` genérico en servicios ni adaptadores).
