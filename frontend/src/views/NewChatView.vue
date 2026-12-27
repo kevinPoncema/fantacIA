@@ -104,15 +104,8 @@ function removeParticipant(characterId: string): void {
 
 function buildParticipantLocalNotes(
   entry: SelectedParticipantEntry,
-  index: number,
 ): string | null {
-  const parts: string[] = [
-    `Rol narrativo en la partida: ${NARRATIVE_ROLE_LABELS[entry.narrativeRole]}.`,
-  ];
-  if (index === 0 && initialScenario.value.trim()) {
-    parts.push(`Escenario inicial: ${initialScenario.value.trim()}`);
-  }
-  return parts.join('\n');
+  return `Rol narrativo en la partida: ${NARRATIVE_ROLE_LABELS[entry.narrativeRole]}.`;
 }
 
 async function handleCreate(): Promise<void> {
@@ -151,7 +144,7 @@ async function handleCreate(): Promise<void> {
           characterId: entry.character.id,
           roleInChat: index === 0 ? 'game_master' : 'companion',
           isActiveInScene: true,
-          localNotes: buildParticipantLocalNotes(entry, index),
+          localNotes: buildParticipantLocalNotes(entry),
         })),
         activeProvider: activeProvider.value,
         activeModelKey: activeModelKey.value,
@@ -164,6 +157,7 @@ async function handleCreate(): Promise<void> {
             initialObjective.value.trim() ||
             initialScenario.value.trim().slice(0, 180) ||
             null,
+          initialScenario: initialScenario.value.trim() || null,
           attributes: initialAttributes.value,
           inventory: [],
           npcNotes: [],

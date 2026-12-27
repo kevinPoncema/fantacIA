@@ -261,6 +261,19 @@ onUnmounted(() => {
       <!-- Narration Messages -->
       <div ref="messagesContainer" class="flex-1 overflow-y-auto px-3 sm:px-6 py-5">
         <div class="max-w-3xl mx-auto flex flex-col gap-5">
+          <section
+            v-if="roleplayStore.gameState?.initialScenario"
+            class="rounded-md border border-secondary/35 bg-secondary/5 px-4 py-3 text-body-sm text-on-surface"
+          >
+            <p class="text-[11px] uppercase tracking-wider font-semibold text-secondary flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[15px]">menu_book</span>
+              Escenario inicial
+            </p>
+            <p class="mt-1 text-on-surface-variant leading-relaxed whitespace-pre-wrap">
+              {{ roleplayStore.gameState.initialScenario }}
+            </p>
+          </section>
+
           <MessageBubble
             v-for="message in chatsStore.messages"
             :key="message.id"

@@ -212,6 +212,7 @@ export interface CreateRoleplayChatPayload {
   initialGameState: {
     location?: string | null;
     currentObjective?: string | null;
+    initialScenario?: string | null;
     attributes: GameAttribute[];
     inventory: GameInventoryItem[];
     npcNotes: GameNpcNote[];

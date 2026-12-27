@@ -29,6 +29,16 @@ const availableImageModels = computed(() => {
   return models.filter((model) => model.modelKey.includes('image'));
 });
 
+const IMAGE_STYLE_LABELS_ES: Record<string, string> = {
+  classic_bw_manga: 'Manga clásico en blanco y negro',
+  flat_color_line_art: 'Arte lineal con colores planos',
+  vibrant_cartoon: 'Ilustración cartoon vibrante',
+};
+
+function getStyleLabel(styleKey: string, fallbackDisplayName: string): string {
+  return IMAGE_STYLE_LABELS_ES[styleKey] ?? fallbackDisplayName;
+}
+
 const selectedModelKey = ref('image-gen-default');
 
 async function handleGenerate(): Promise<void> {
@@ -112,7 +122,7 @@ onMounted(() => {
                 class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
               >
                 <option v-for="style in catalogStore.imageStyles" :key="style.styleKey" :value="style.styleKey">
-                  {{ style.displayName }}
+                  {{ getStyleLabel(style.styleKey, style.displayName) }}
                 </option>
               </select>
             </div>

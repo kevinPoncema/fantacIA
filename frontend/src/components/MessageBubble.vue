@@ -115,9 +115,9 @@ function submitEdit(): void {
         </span>
       </div>
 
-      <!-- Dice Roll Pill (RPG only) -->
+      <!-- Dice Roll Pill (RPG only, shown once on the player's turn bubble) -->
       <div
-        v-if="message.rpgEvent?.diceRoll"
+        v-if="isUser && message.rpgEvent?.diceRoll"
         class="mb-2 inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-md border font-mono text-mono-sm tabular-nums"
         :class="OUTCOME_BADGE_CLASS[message.rpgEvent.diceRoll.outcome]"
       >
@@ -192,7 +192,7 @@ function submitEdit(): void {
           class="font-mono text-[11px] opacity-75 tabular-nums"
           :title="message.providerModelId ?? undefined"
         >
-          {{ formatTokenCount(message.promptTokens) }}/{{ formatTokenCount(message.completionTokens) }} tok ·
+          {{ formatTokenCount(message.promptTokens) }} ent / {{ formatTokenCount(message.completionTokens) }} sal tok ·
           {{ formatCostUsd(message.estimatedCostUsd) }}
         </span>
 

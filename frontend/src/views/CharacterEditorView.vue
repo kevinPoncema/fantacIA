@@ -289,8 +289,15 @@ onMounted(async () => {
               placeholder="https://cdn.ejemplo.com/avatar.png"
               class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-body-md text-on-surface focus:outline-none focus:border-primary"
             />
-            <p v-else class="font-mono text-mono-sm text-on-surface-variant break-all">
-              Ruta relativa guardada: {{ avatarReference }}
+            <p v-else class="text-body-sm text-on-surface-variant flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-tertiary">verified_user</span>
+              <span>
+                {{
+                  avatarSource === 'ai_generated'
+                    ? 'Avatar generado con IA guardado en tu almacenamiento privado.'
+                    : 'Imagen subida y guardada en tu almacenamiento privado.'
+                }}
+              </span>
             </p>
             <p v-if="!settingsStore.isS3StorageEnabled" class="text-[12px] text-on-surface-variant">
               El almacenamiento S3 está desactivado en el servidor (<code class="font-mono">S3_ENABLED=false</code>). Solo está disponible URL externa.
@@ -445,7 +452,7 @@ onMounted(async () => {
       <div>
         <h2 class="font-headline text-headline-md text-on-surface">Reglas de mundo (Lorebook)</h2>
         <p class="text-body-sm text-on-surface-variant">
-          Solo se inyectan en el prompt cuando sus palabras clave coinciden con los turnos recientes.
+          Solo se inyectan en el prompt cuando sus palabras clave coinciden con los turnos recientes. Cada regla se guarda al instante.
         </p>
       </div>
 

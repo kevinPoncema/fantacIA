@@ -115,7 +115,7 @@ onMounted(() => {
     <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
       <div>
         <h1 class="font-headline text-display-lg-mobile sm:text-display-lg text-on-surface">
-          Mis personajes
+          Mis Personas y personajes
         </h1>
         <p class="mt-1 text-body-md text-on-surface-variant">
           Gestiona <strong class="text-on-surface">tu identidad en la ficción</strong> y los <strong class="text-on-surface">personajes creados por ti</strong> para tus historias.

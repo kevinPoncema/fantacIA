@@ -141,7 +141,7 @@ function handleToggle(character: CharacterRecord): void {
             <button
               v-for="tab in [
                 { value: 'all', label: 'Todos' },
-                { value: 'public', label: 'Públicos' },
+                { value: 'public', label: 'Comunidad' },
                 { value: 'mine', label: 'Mis personajes' },
               ]"
               :key="tab.value"

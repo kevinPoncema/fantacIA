@@ -67,6 +67,7 @@ export interface RefreshTokenResponse {
 export interface SessionRecord {
   id: string;
   isCurrent: boolean;
+  deviceLabel: string | null;
   createdAt: string;
   expiresAt: string;
   revokedAt: string | null;
@@ -367,6 +368,7 @@ export interface GameStateRecord {
   chatId: string;
   location: string | null;
   currentObjective: string | null;
+  initialScenario: string | null;
   attributes: GameAttribute[];
   inventory: GameInventoryItem[];
   npcNotes: GameNpcNote[];

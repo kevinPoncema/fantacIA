@@ -381,24 +381,29 @@ onMounted(async () => {
         :key="session.id"
         class="rounded-md border border-outline-variant bg-surface-container-lowest p-3 flex items-center justify-between gap-3"
       >
-        <div class="min-w-0">
-          <p class="text-body-sm text-on-surface font-medium flex items-center gap-2">
-            <span class="font-mono text-[12px] truncate">{{ session.id.slice(0, 8) }}...</span>
-            <span
-              v-if="session.isCurrent"
-              class="px-1.5 py-0.5 rounded-xs bg-tertiary/15 text-tertiary text-[10px]"
-            >
-              Actual
-            </span>
-          </p>
-          <p class="text-[11px] text-on-surface-variant">
-            Expira el {{ new Date(session.expiresAt).toLocaleDateString('es-MX') }}
-          </p>
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">
+            {{ /iphone|android|ipad/i.test(session.deviceLabel ?? '') ? 'smartphone' : 'laptop' }}
+          </span>
+          <div class="min-w-0">
+            <p class="text-body-sm text-on-surface font-medium flex items-center gap-2">
+              <span class="truncate">{{ session.deviceLabel || 'Sesión web' }}</span>
+              <span
+                v-if="session.isCurrent"
+                class="px-1.5 py-0.5 rounded-xs bg-tertiary/15 text-tertiary text-[10px] shrink-0"
+              >
+                Sesión actual
+              </span>
+            </p>
+            <p class="text-[11px] text-on-surface-variant">
+              Iniciada el {{ new Date(session.createdAt).toLocaleDateString('es-MX') }} · Expira el {{ new Date(session.expiresAt).toLocaleDateString('es-MX') }}
+            </p>
+          </div>
         </div>
         <button
           v-if="!session.isCurrent"
           type="button"
-          class="px-2.5 py-1 rounded-sm border border-error/40 text-error text-label-sm hover:bg-error/10"
+          class="px-2.5 py-1 rounded-sm border border-error/40 text-error text-label-sm hover:bg-error/10 shrink-0"
           @click="handleRevokeSession(session.id)"
         >
           Revocar
