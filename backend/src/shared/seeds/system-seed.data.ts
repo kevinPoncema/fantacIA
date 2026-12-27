@@ -40,7 +40,7 @@ export interface SeedSystemUser {
 export const SYSTEM_SEED_USER: SeedSystemUser = {
   username: 'system1',
   email: 'system1@fantacia.local',
-  avatarUrl: 'https://placehold.co/256x256/141212/e59a38?text=SYS1',
+  avatarUrl: 'https://api.dicebear.com/9.x/shapes/svg?seed=system1&backgroundColor=141212&size=256',
 };
 
 export const SYSTEM_SEED_TAGS: readonly SeedTag[] = [
@@ -72,7 +72,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e59a38?text=Gandalf',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Gandalf&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['high-fantasy', 'magic', 'adventure', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -105,7 +105,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/a89f96?text=Geralt',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Geralt&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'hunter', 'combat', 'magic'],
     lorebookEntries: [
       {
@@ -138,7 +138,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/10b981?text=Drizzt',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Drizzt&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['high-fantasy', 'combat', 'adventure', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -171,7 +171,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/f2ede6?text=Jon+Snow',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Jon%20Snow&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'intrigue', 'combat', 'epic-fantasy'],
     lorebookEntries: [
       {
@@ -204,7 +204,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e59a38?text=Rogar',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Rogar&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['original', 'dwarves-runes', 'exploration', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -237,7 +237,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/a89f96?text=Frieren',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Frieren&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['high-fantasy', 'magic', 'adventure', 'exploration'],
     lorebookEntries: [
       {
@@ -270,7 +270,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/a89f96?text=Vin',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Vin&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'magic', 'intrigue', 'combat'],
     lorebookEntries: [
       {
@@ -303,7 +303,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e59a38?text=Zelda',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Zelda&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['high-fantasy', 'exploration', 'magic', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -336,7 +336,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/10b981?text=Jaina',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Jaina&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['epic-fantasy', 'magic', 'maritime', 'intrigue'],
     lorebookEntries: [
       {
@@ -369,7 +369,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e83656?text=Nerissa',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Nerissa&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['original', 'maritime', 'magic', 'roleplay-game'],
     lorebookEntries: [
       {

@@ -105,10 +105,20 @@ export class SystemSeedRepository {
     input: InsertSystemCharacterInput,
   ): Promise<boolean> {
     return this.dataSource.transaction(async (entityManager) => {
-      const alreadyExists = await entityManager.exists(Character, {
+      const existingCharacter = await entityManager.findOne(Character, {
         where: { creatorId: input.creatorId, name: input.name },
       });
-      if (alreadyExists) {
+      if (existingCharacter) {
+        if (existingCharacter.avatarReference !== input.avatarReference) {
+          await entityManager.update(
+            Character,
+            { id: existingCharacter.id },
+            {
+              avatarSource: input.avatarSource,
+              avatarReference: input.avatarReference,
+            },
+          );
+        }
         return false;
       }
 

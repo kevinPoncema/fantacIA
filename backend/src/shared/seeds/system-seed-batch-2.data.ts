@@ -24,7 +24,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e83656?text=Kvothe',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Kvothe&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['high-fantasy', 'magic', 'academy', 'intrigue'],
     lorebookEntries: [
       {
@@ -57,7 +57,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e59a38?text=Raistlin',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Raistlin&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'magic', 'epic-fantasy', 'intrigue'],
     lorebookEntries: [
       {
@@ -90,7 +90,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e83656?text=Elric',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Elric&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'magic', 'combat', 'epic-fantasy'],
     lorebookEntries: [
       {
@@ -123,7 +123,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e83656?text=Edward+Elric',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Edward%20Elric&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['alchemy', 'steampunk', 'adventure', 'mystery'],
     lorebookEntries: [
       {
@@ -156,7 +156,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/a89f96?text=Conan',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Conan&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'combat', 'adventure', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -189,7 +189,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e59a38?text=Merlin',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Merlin&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['legend', 'high-fantasy', 'magic', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -222,7 +222,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/a89f96?text=Tarek',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Tarek&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['original', 'dark-fantasy', 'mystery', 'intrigue'],
     lorebookEntries: [
       {
@@ -255,7 +255,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e59a38?text=Orin',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Orin&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['original', 'steampunk', 'exploration', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -288,7 +288,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e83656?text=Hermione',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Hermione&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['magic', 'academy', 'mystery', 'adventure'],
     lorebookEntries: [
       {
@@ -321,7 +321,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/10b981?text=Morrigan',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Morrigan&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'magic', 'nature', 'intrigue'],
     lorebookEntries: [
       {
@@ -354,7 +354,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/10b981?text=San',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=San&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['nature', 'combat', 'adventure', 'legend'],
     lorebookEntries: [
       {
@@ -387,7 +387,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/a89f96?text=Ranni',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Ranni&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'magic', 'exploration', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -420,7 +420,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/10b981?text=Yuna',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Yuna&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['high-fantasy', 'magic', 'adventure', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -453,7 +453,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/e83656?text=Lina+Inverse',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Lina%20Inverse&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['high-fantasy', 'magic', 'humor', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -486,7 +486,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://placehold.co/600x800/1c1918/10b981?text=Amara',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Amara&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['original', 'necromancy', 'nature', 'roleplay-game'],
     lorebookEntries: [
       {
