@@ -33,3 +33,14 @@ export class LastActiveCharacterException extends DomainException {
     });
   }
 }
+
+export class PrimaryCharacterCannotBeRemovedException extends DomainException {
+  constructor() {
+    super({
+      code: 'primary_character_cannot_be_removed',
+      httpStatus: HttpStatus.CONFLICT,
+      userMessage: 'El personaje principal con el que se inició la conversación no se puede desvincular.',
+      retryable: false,
+    });
+  }
+}

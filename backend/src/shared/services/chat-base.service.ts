@@ -25,6 +25,7 @@ import {
   CharacterAlreadyInChatException,
   ChatCharacterNotFoundException,
   LastActiveCharacterException,
+  PrimaryCharacterCannotBeRemovedException,
 } from '../exceptions/chat-character.exceptions';
 import {
   ChatNotFoundException,
@@ -393,7 +394,16 @@ export class ChatBaseService {
     chatCharacterId: string,
   ): Promise<void> {
     await this.getOwnedChat(userId, chatId);
-    await this.assertAtLeastOneActiveCharacterRemains(chatId, chatCharacterId);
+    const targetLink = await this.assertAtLeastOneActiveCharacterRemains(
+      chatId,
+      chatCharacterId,
+    );
+    if (
+      targetLink.roleInChat === 'primary' ||
+      targetLink.roleInChat === 'game_master'
+    ) {
+      throw new PrimaryCharacterCannotBeRemovedException();
+    }
     const wasRemoved = await this.chatCharacterRepository.removeFromChat(
       chatCharacterId,
       chatId,
@@ -406,7 +416,7 @@ export class ChatBaseService {
   private async assertAtLeastOneActiveCharacterRemains(
     chatId: string,
     chatCharacterId: string,
-  ): Promise<void> {
+  ): Promise<ChatCharacter> {
     const linkedCharacters =
       await this.chatCharacterRepository.findByChatIdWithCharacter(chatId);
     const targetLink = linkedCharacters.find(
@@ -422,6 +432,7 @@ export class ChatBaseService {
     if (targetLink.isActiveInScene && activeCount <= 1) {
       throw new LastActiveCharacterException();
     }
+    return targetLink;
   }
 
   async getOwnedChat(userId: string, chatId: string): Promise<Chat> {
