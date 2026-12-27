@@ -47,6 +47,10 @@ function isLastActiveCharacter(entry: ChatCharacterSummary): boolean {
   return entry.isActiveInScene && activeCharactersCount.value <= 1;
 }
 
+function isPrimaryCharacter(entry: ChatCharacterSummary): boolean {
+  return entry.roleInChat === 'primary' || entry.roleInChat === 'game_master';
+}
+
 function startEditing(entry: ChatCharacterSummary): void {
   const linkId = getLinkId(entry);
   if (!linkId) return;
@@ -117,6 +121,10 @@ async function handleToggleFromPicker(character: CharacterRecord): Promise<void>
 async function handleRemoveCharacter(entry: ChatCharacterSummary): Promise<void> {
   const linkId = getLinkId(entry);
   if (!linkId) return;
+  if (isPrimaryCharacter(entry)) {
+    toastStore.warning('El personaje principal con el que se inició la conversación no se puede desvincular.');
+    return;
+  }
   if (isLastActiveCharacter(entry)) {
     toastStore.warning('Debe haber al menos un personaje activo en la escena.');
     return;
@@ -198,7 +206,7 @@ async function handleRemoveCharacter(entry: ChatCharacterSummary): Promise<void>
             </span>
           </button>
           <button
-            v-if="characters.length > 1"
+            v-if="characters.length > 1 && !isPrimaryCharacter(entry)"
             type="button"
             class="p-1.5 rounded-sm text-on-surface-variant hover:text-error hover:bg-error/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             :disabled="isLastActiveCharacter(entry)"
