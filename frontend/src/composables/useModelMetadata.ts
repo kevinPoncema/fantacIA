@@ -314,11 +314,27 @@ function resolveGuidance(provider: AiProvider, model: AiModelEntry): ModelGuidan
     model.modelKey.endsWith('-free') || model.providerModelId.endsWith(':free');
   if (provider === 'ollama') return DEFAULT_LOCAL_GUIDANCE;
   if (isFreeVariant) {
+    const hasLargeContext = model.contextWindowTokens >= 900_000;
+    const intelligenceLabel = hasLargeContext
+      ? 'Alta'
+      : model.supportsStructuredJson
+        ? 'Buena'
+        : 'Media';
+    const intelligenceTier = hasLargeContext ? 'high' : 'medium';
+    const intelligenceRank = hasLargeContext
+      ? 3
+      : model.supportsStructuredJson
+        ? 4
+        : 5;
+    const contextSuffix = ` (${formatContextWindowLabel(model.contextWindowTokens)} ctx)`;
     return {
       ...DEFAULT_REMOTE_GUIDANCE,
+      intelligenceRank,
+      intelligenceLabel,
+      intelligenceTier,
       isFree: true,
       costRank: 0,
-      recommendedRole: 'Variante gratuita de OpenRouter',
+      recommendedRole: `Modelo gratuito dinámico de OpenRouter${contextSuffix}`,
     };
   }
   return DEFAULT_REMOTE_GUIDANCE;

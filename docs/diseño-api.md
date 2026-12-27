@@ -106,7 +106,8 @@ Query params opcionales comunes: `page` (default `1`), `limit` (default `20`, m�
 | **Settings** | `PUT` | `/api/settings/credentials/:provider` | Sí | Guardar/rotar API key cifrada y modelo preferido |
 | **Settings** | `PATCH` | `/api/settings/credentials/:provider` | Sí | Actualizar modelo preferido o `isActive` sin reenviar key |
 | **Settings** | `DELETE` | `/api/settings/credentials/:provider` | Sí | Eliminar API key almacenada del proveedor |
-| **AI** | `GET` | `/api/ai/catalog` | Sí | Diccionarios de proveedores, modelos y estilos de imagen |
+| **AI** | `GET` | `/api/ai/catalog` | Sí | Diccionarios de proveedores, modelos (incluye `:free` dinámicos de OpenRouter y Ollama local) y estilos de imagen |
+| **AI** | `GET` | `/api/ai/providers/openrouter/models/free` | Sí | Obtener dinámicamente y rankear los modelos gratuitos de chat de OpenRouter (con caché en memoria y respaldo local) |
 | **AI** | `GET` | `/api/ai/providers/:provider/models` | Sí | Listar modelos de un proveedor |
 | **AI** | `GET` | `/api/ai/providers/ollama/health` | Sí | Verificar disponibilidad de Ollama local |
 | **AI** | `GET` | `/api/ai/providers/ollama/models/installed` | Sí | Listar modelos instalados en Ollama con detalles y estado en RAM (`/api/tags` + `/api/ps`) |
@@ -417,6 +418,41 @@ Actualiza preferencias sin reenviar ni tocar la API key cifrada.
 }
 ```
 *(El frontend usa `modelKey` y `displayName` para el selector; `providerModelId` queda disponible para referencia y auditoría. Los modelos reales dependen del diccionario vigente en `src/ai/catalogs/`.)*
+
+#### `GET /api/ai/providers/openrouter/models/free`
+Consulta la API pública de OpenRouter (`GET https://openrouter.ai/api/v1/models`, sin requerir API key), filtra únicamente modelos gratuitos aptos para chat/rol (excluye audio/imagen/embeddings, `toolcall`, modelos `< 4B`, alias dinámicos `~` y variantes `reasoning`), los ordena con un puntaje determinista (ventana de contexto, soporte JSON estructurado, familia y tamaño) y deja `openrouter/free` al final como router de respaldo.
+
+- **Auth:** JWT.
+- **Query Params:** `refresh=false` (si es `true`, ignora el caché en memoria y consulta OpenRouter en vivo).
+- **Caché:** 1 hora para respuestas `live`; 60 segundos de backoff para respaldo local si OpenRouter no responde.
+- **Response `200 OK`:**
+```json
+{
+  "provider": "openrouter",
+  "source": "live",
+  "fetchedAt": "2026-12-27T20:55:00.000Z",
+  "expiresAt": "2026-12-27T21:55:00.000Z",
+  "models": [
+    {
+      "modelKey": "glm-5-3-free",
+      "displayName": "Z.ai GLM 5.3 (Gratis)",
+      "providerModelId": "z-ai/glm-5.3:free",
+      "supportsStructuredJson": true,
+      "contextWindowTokens": 1048576,
+      "isActive": true
+    },
+    {
+      "modelKey": "openrouter-free",
+      "displayName": "OpenRouter Free (Auto)",
+      "providerModelId": "openrouter/free",
+      "supportsStructuredJson": false,
+      "contextWindowTokens": 200000,
+      "isActive": true
+    }
+  ]
+}
+```
+*(Si OpenRouter no está disponible y no hay caché vivo previo, devuelve `source: "fallback_catalog"` usando las entradas `:free` activas de `openrouter-models.catalog.ts`.)*
 
 #### `GET /api/ai/providers/:provider/models`
 - **Auth:** JWT.

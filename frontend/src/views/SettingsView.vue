@@ -104,6 +104,27 @@ function clearFreeModelsInRotation(): void {
     preferences.value.fallbackModelRotationList.filter((key) => !freeKeys.has(key));
 }
 
+async function handleRefreshFreeModels(): Promise<void> {
+  try {
+    const response = await catalogStore.refreshOpenRouterFreeModels(true);
+    if (response.source === 'live') {
+      toastStore.success(
+        `Lista gratuita actualizada desde OpenRouter (${response.models.length} modelos).`,
+      );
+      return;
+    }
+    toastStore.warning(
+      'OpenRouter no respondió; se mantiene la lista gratuita de respaldo.',
+    );
+  } catch (error) {
+    toastStore.error(
+      error instanceof ApiClientError
+        ? error.message
+        : 'No se pudo actualizar la lista gratuita de OpenRouter.',
+    );
+  }
+}
+
 async function handleSaveProfile(): Promise<void> {
   const trimmedUsername = profileUsername.value.trim();
   if (!trimmedUsername) {
@@ -402,8 +423,29 @@ onMounted(async () => {
       <!-- Free Models Selection -->
       <div class="flex flex-col gap-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-label-md text-tertiary font-medium">Modelos gratuitos (:free)</h3>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h3 class="text-label-md text-tertiary font-medium">Modelos gratuitos (:free)</h3>
+            <span
+              v-if="catalogStore.openRouterFreeSource"
+              class="rounded-full px-2 py-0.5 text-[10px] font-medium border"
+              :class="
+                catalogStore.openRouterFreeSource === 'live'
+                  ? 'border-tertiary/40 bg-tertiary/10 text-tertiary'
+                  : 'border-outline-variant bg-surface-container-highest text-on-surface-variant'
+              "
+            >
+              {{ catalogStore.openRouterFreeSource === 'live' ? 'Dinámica' : 'Respaldo' }}
+            </span>
+          </div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              class="text-[11px] text-primary hover:underline disabled:opacity-50"
+              :disabled="catalogStore.isRefreshingFreeModels"
+              @click="handleRefreshFreeModels"
+            >
+              {{ catalogStore.isRefreshingFreeModels ? 'Actualizando...' : 'Actualizar lista' }}
+            </button>
             <button
               type="button"
               class="text-[11px] text-tertiary hover:underline"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings-catalog.store';
@@ -89,10 +89,29 @@ watch(
   },
   { immediate: true },
 );
+watch(
+  isFullHeightView,
+  (isFullHeight) => {
+    document.documentElement.classList.toggle('is-full-height-view', isFullHeight);
+    document.body.classList.toggle('is-full-height-view', isFullHeight);
+    if (isFullHeight) {
+      window.scrollTo(0, 0);
+    }
+  },
+  { immediate: true },
+);
+
+onUnmounted(() => {
+  document.documentElement.classList.remove('is-full-height-view');
+  document.body.classList.remove('is-full-height-view');
+});
 </script>
 
 <template>
-  <div class="min-h-screen bg-background text-on-background flex">
+  <div
+    class="bg-background text-on-background flex"
+    :class="isFullHeightView ? 'fixed inset-0 w-full h-[100dvh] overflow-hidden overscroll-none' : 'min-h-screen'"
+  >
     <!-- Desktop Fixed Sidebar -->
     <aside
       class="hidden lg:flex flex-col shrink-0 bg-surface-container-lowest border-r border-outline-variant transition-all duration-200 sticky top-0 h-screen"
@@ -189,11 +208,11 @@ watch(
 
     <!-- Main Content -->
     <div
-      class="flex-1 min-w-0 flex flex-col"
-      :class="isFullHeightView ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'"
+      class="flex-1 min-w-0 min-h-0 flex flex-col"
+      :class="isFullHeightView ? 'h-full overflow-hidden' : 'min-h-screen'"
     >
       <main
-        class="flex-1 min-w-0"
+        class="flex-1 min-w-0 min-h-0"
         :class="[
           isFullHeightView ? 'h-full overflow-hidden' : '',
           !shouldHideMobileNav ? 'pb-20 lg:pb-0' : '',

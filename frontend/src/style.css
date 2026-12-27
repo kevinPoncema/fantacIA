@@ -50,6 +50,14 @@
     min-height: 100%;
   }
 
+  /* Evita que el documento haga scroll o pull-to-refresh en vistas de chat a pantalla completa */
+  html.is-full-height-view,
+  body.is-full-height-view {
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   /* Tactile press feedback across all interactive buttons (transitions.dev) */
   button:not(:disabled) {
     transition:

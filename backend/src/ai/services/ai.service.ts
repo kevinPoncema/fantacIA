@@ -1,10 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { AiAdapterFactory } from '../adapters/ai-adapter.factory';
 import {
   OllamaAdapter,
   type OllamaInstalledModelsView,
   type OllamaPullProgressChunk,
 } from '../adapters/ollama.adapter';
+import { OpenRouterAdapter } from '../adapters/openrouter.adapter';
+import {
+  OPENROUTER_FREE_ROUTER_ID,
+  buildDynamicOpenRouterFreeEntry,
+  isSafeDynamicOpenRouterFreeModelId,
+  isStaticFreeOpenRouterEntry,
+} from '../adapters/openrouter-free-models.helper';
 import type {
   AiCompletionRequest,
   AiCompletionResult,
@@ -55,6 +62,16 @@ export interface ProviderModelsResponseView {
   models: CatalogModelView[];
 }
 
+export type DynamicOpenRouterFreeModelsSource = 'live' | 'fallback_catalog';
+
+export interface DynamicOpenRouterFreeModelsView {
+  provider: 'openrouter';
+  source: DynamicOpenRouterFreeModelsSource;
+  fetchedAt: string;
+  expiresAt: string;
+  models: CatalogModelView[];
+}
+
 export interface ListModelsOptions {
   includeInactive?: boolean;
   structuredJsonOnly?: boolean;
@@ -62,17 +79,33 @@ export interface ListModelsOptions {
 }
 
 const OLLAMA_CATALOG_HEALTH_CACHE_TTL_MS = 15_000;
+const OPENROUTER_FREE_MODELS_CACHE_TTL_MS = 60 * 60 * 1000;
+const OPENROUTER_FREE_MODELS_ERROR_BACKOFF_MS = 60_000;
+
+interface CachedOpenRouterFreeModels {
+  source: DynamicOpenRouterFreeModelsSource;
+  models: AiModelCatalogEntry[];
+  fetchedAt: string;
+  expiresAtMs: number;
+}
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
   private cachedCatalogOllamaHealth: {
     status: AiHealthStatus;
     expiresAtMs: number;
   } | null = null;
 
+  private cachedFreeOpenRouterModels: CachedOpenRouterFreeModels | null = null;
+  private inFlightFreeOpenRouterFetch: Promise<DynamicOpenRouterFreeModelsView> | null =
+    null;
+
   constructor(
     private readonly adapterFactory: AiAdapterFactory,
     private readonly ollamaAdapter: OllamaAdapter,
+    private readonly openRouterAdapter: OpenRouterAdapter,
   ) {}
 
   getSupportedProviders(): AiProvider[] {
@@ -106,20 +139,23 @@ export class AiService {
 
   async getCatalogWithDynamicOllama(): Promise<AiCatalogResponseView> {
     const openrouterDefinition = MODEL_CATALOG_REGISTRY.openrouter;
+    const [dynamicFreeModels, ollamaHealth] = await Promise.all([
+      this.getDynamicFreeOpenRouterModels(),
+      this.getCachedCatalogOllamaHealth(),
+    ]);
+
     const providers: CatalogProviderView[] = [
       {
         provider: openrouterDefinition.provider,
         displayName: openrouterDefinition.displayName,
         requiresApiKey: openrouterDefinition.requiresApiKey,
-        models: this.filterAndMapModels(openrouterDefinition, {
-          includeInactive: false,
-          structuredJsonOnly: false,
-          modality: 'chat',
-        }),
+        models: this.mergeOpenRouterCatalogModels(
+          openrouterDefinition,
+          dynamicFreeModels.models,
+        ),
       },
     ];
 
-    const ollamaHealth = await this.getCachedCatalogOllamaHealth();
     if (ollamaHealth.isReachable && ollamaHealth.installedModelIds.length > 0) {
       const ollamaDefinition = MODEL_CATALOG_REGISTRY.ollama;
       providers.push({
@@ -137,6 +173,28 @@ export class AiService {
       providers,
       imageStyles: [...IMAGE_STYLES_CATALOG],
     };
+  }
+
+  async getDynamicFreeOpenRouterModels(
+    forceRefresh = false,
+  ): Promise<DynamicOpenRouterFreeModelsView> {
+    const nowMs = Date.now();
+    if (
+      !forceRefresh &&
+      this.cachedFreeOpenRouterModels &&
+      nowMs < this.cachedFreeOpenRouterModels.expiresAtMs
+    ) {
+      return this.mapCachedFreeModelsView(this.cachedFreeOpenRouterModels);
+    }
+
+    if (!this.inFlightFreeOpenRouterFetch) {
+      this.inFlightFreeOpenRouterFetch = this.refreshFreeOpenRouterModelsCache()
+        .finally(() => {
+          this.inFlightFreeOpenRouterFetch = null;
+        });
+    }
+
+    return this.inFlightFreeOpenRouterFetch;
   }
 
   getModelsForProvider(
@@ -276,6 +334,130 @@ export class AiService {
     return freshStatus;
   }
 
+  private async refreshFreeOpenRouterModelsCache(): Promise<DynamicOpenRouterFreeModelsView> {
+    const nowMs = Date.now();
+    const fetchedAt = new Date(nowMs).toISOString();
+
+    try {
+      const liveModels = await this.openRouterAdapter.fetchFreeChatModels();
+      if (liveModels.length === 0) {
+        return this.cacheFallbackFreeOpenRouterModels(nowMs, fetchedAt);
+      }
+
+      const freshCache: CachedOpenRouterFreeModels = {
+        source: 'live',
+        models: liveModels,
+        fetchedAt,
+        expiresAtMs: nowMs + OPENROUTER_FREE_MODELS_CACHE_TTL_MS,
+      };
+      this.cachedFreeOpenRouterModels = freshCache;
+      return this.mapCachedFreeModelsView(freshCache);
+    } catch (caughtError: unknown) {
+      const errorLabel =
+        caughtError instanceof Error ? caughtError.name : 'unknown_error';
+      this.logger.warn(
+        `No se pudo actualizar el catálogo gratuito de OpenRouter (${errorLabel}); usando respaldo local.`,
+      );
+      return this.cacheFallbackFreeOpenRouterModels(nowMs, fetchedAt);
+    }
+  }
+
+  private cacheFallbackFreeOpenRouterModels(
+    nowMs: number,
+    fetchedAt: string,
+  ): DynamicOpenRouterFreeModelsView {
+    const previousLiveModels =
+      this.cachedFreeOpenRouterModels?.source === 'live'
+        ? this.cachedFreeOpenRouterModels.models
+        : null;
+    const fallbackModels =
+      previousLiveModels ?? this.buildStaticFallbackFreeOpenRouterEntries();
+
+    const fallbackCache: CachedOpenRouterFreeModels = {
+      source: previousLiveModels ? 'live' : 'fallback_catalog',
+      models: fallbackModels,
+      fetchedAt: previousLiveModels
+        ? this.cachedFreeOpenRouterModels!.fetchedAt
+        : fetchedAt,
+      expiresAtMs: nowMs + OPENROUTER_FREE_MODELS_ERROR_BACKOFF_MS,
+    };
+    this.cachedFreeOpenRouterModels = fallbackCache;
+    return this.mapCachedFreeModelsView(fallbackCache);
+  }
+
+  private buildStaticFallbackFreeOpenRouterEntries(): AiModelCatalogEntry[] {
+    const openrouterDefinition = MODEL_CATALOG_REGISTRY.openrouter;
+    const activeFreeEntries = Object.values(openrouterDefinition.models).filter(
+      (entry) => entry.isActive && isStaticFreeOpenRouterEntry(entry),
+    );
+    const nonRouter = activeFreeEntries.filter(
+      (entry) => entry.providerModelId !== OPENROUTER_FREE_ROUTER_ID,
+    );
+    const autoRouter = activeFreeEntries.find(
+      (entry) => entry.providerModelId === OPENROUTER_FREE_ROUTER_ID,
+    );
+    return autoRouter ? [...nonRouter, autoRouter] : nonRouter;
+  }
+
+  private mapCachedFreeModelsView(
+    cache: CachedOpenRouterFreeModels,
+  ): DynamicOpenRouterFreeModelsView {
+    return {
+      provider: 'openrouter',
+      source: cache.source,
+      fetchedAt: cache.fetchedAt,
+      expiresAt: new Date(cache.expiresAtMs).toISOString(),
+      models: cache.models.map((entry) => this.mapCatalogModelView(entry)),
+    };
+  }
+
+  private mergeOpenRouterCatalogModels(
+    openrouterDefinition: AiProviderDefinition,
+    freeModels: readonly CatalogModelView[],
+  ): CatalogModelView[] {
+    const paidChatModels = Object.values(openrouterDefinition.models)
+      .filter(
+        (entry) =>
+          entry.modality === 'chat' &&
+          entry.isActive &&
+          !isStaticFreeOpenRouterEntry(entry),
+      )
+      .map((entry) => this.mapCatalogModelView(entry));
+
+    const seenKeys = new Set<string>();
+    const mergedModels: CatalogModelView[] = [];
+    for (const model of [...paidChatModels, ...freeModels]) {
+      if (seenKeys.has(model.modelKey)) continue;
+      seenKeys.add(model.modelKey);
+      mergedModels.push(model);
+    }
+    return mergedModels;
+  }
+
+  private mapCatalogModelView(entry: AiModelCatalogEntry): CatalogModelView {
+    return {
+      modelKey: entry.modelKey,
+      displayName: entry.displayName,
+      providerModelId: entry.providerModelId,
+      supportsStructuredJson: entry.supportsStructuredJson,
+      contextWindowTokens: entry.contextWindowTokens,
+      isActive: entry.isActive,
+    };
+  }
+
+  private findCachedFreeOpenRouterEntry(
+    rawModelKey: string,
+  ): AiModelCatalogEntry | null {
+    const cachedModels = this.cachedFreeOpenRouterModels?.models;
+    if (!cachedModels) return null;
+    return (
+      cachedModels.find(
+        (entry) =>
+          entry.modelKey === rawModelKey || entry.providerModelId === rawModelKey,
+      ) ?? null
+    );
+  }
+
   private resolveActiveModelByModality(
     rawProvider: string,
     rawModelKey: string,
@@ -290,6 +472,14 @@ export class AiService {
       modelEntry.modality === expectedModality
     ) {
       return modelEntry;
+    }
+
+    if (providerDefinition.provider === 'openrouter' && expectedModality === 'chat') {
+      const cachedFreeEntry = this.findCachedFreeOpenRouterEntry(rawModelKey);
+      if (cachedFreeEntry) return cachedFreeEntry;
+      if (isSafeDynamicOpenRouterFreeModelId(rawModelKey)) {
+        return buildDynamicOpenRouterFreeEntry(rawModelKey.trim());
+      }
     }
 
     if (

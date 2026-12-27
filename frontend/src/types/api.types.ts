@@ -114,6 +114,16 @@ export interface AiCatalogResponse {
   imageStyles: ImageStyleEntry[];
 }
 
+export type DynamicOpenRouterFreeModelsSource = 'live' | 'fallback_catalog';
+
+export interface DynamicOpenRouterFreeModelsResponse {
+  provider: 'openrouter';
+  source: DynamicOpenRouterFreeModelsSource;
+  fetchedAt: string;
+  expiresAt: string;
+  models: AiModelEntry[];
+}
+
 export interface OllamaHealthResponse {
   provider: 'ollama';
   isReachable: boolean;

@@ -23,6 +23,12 @@ import {
   parseJsonResponse,
   type OpenAiCompatibleCompletionResponse,
 } from './openai-compatible.helper';
+import { OPENROUTER_MODELS_CATALOG } from '../catalogs/openrouter-models.catalog';
+import type { AiModelCatalogEntry } from '../catalogs/ai-provider.types';
+import {
+  buildFreeOpenRouterCatalogEntries,
+  type OpenRouterRawModelEntry,
+} from './openrouter-free-models.helper';
 import {
   formatCostUsd,
   parseOpenAiSseStream,
@@ -30,10 +36,12 @@ import {
 
 const OPENROUTER_COMPLETIONS_URL =
   'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const OPENROUTER_IMAGES_URL = 'https://openrouter.ai/api/v1/images';
 const OPENROUTER_CONNECT_TIMEOUT_MS = 40_000;
 const OPENROUTER_FIRST_TOKEN_TIMEOUT_MS = 40_000;
 const OPENROUTER_CHUNK_TIMEOUT_MS = 30_000;
+const OPENROUTER_MODELS_TIMEOUT_MS = 8_000;
 const OPENROUTER_IMAGE_TIMEOUT_MS = 90_000;
 
 const HTTP_ERROR_FACTORIES: ReadonlyMap<number, () => DomainException> =
@@ -43,6 +51,10 @@ const HTTP_ERROR_FACTORIES: ReadonlyMap<number, () => DomainException> =
     [402, () => new InsufficientCreditsException()],
     [429, () => new RateLimitedException()],
   ]);
+
+interface OpenRouterModelsListResponse {
+  data?: OpenRouterRawModelEntry[];
+}
 
 interface OpenRouterImageResponse {
   model?: string;
@@ -133,6 +145,47 @@ export class OpenRouterAdapter implements AiProviderAdapter {
       'OpenRouter image generation',
     );
     return this.mapGeneratedImageResult(parsedResponse, request.providerModelId);
+  }
+
+  async fetchFreeChatModels(
+    abortSignal?: AbortSignal,
+  ): Promise<AiModelCatalogEntry[]> {
+    const response = await this.executeGetModelsRequest(abortSignal);
+    if (!response.ok) {
+      this.throwMappedHttpError(response.status);
+    }
+
+    const parsedResponse = await parseJsonResponse<OpenRouterModelsListResponse>(
+      response,
+      'OpenRouter models catalog',
+    );
+    const rawModels = Array.isArray(parsedResponse.data)
+      ? parsedResponse.data
+      : [];
+    return buildFreeOpenRouterCatalogEntries(
+      rawModels,
+      OPENROUTER_MODELS_CATALOG,
+    );
+  }
+
+  private async executeGetModelsRequest(
+    callerAbortSignal?: AbortSignal,
+  ): Promise<Response> {
+    try {
+      return await fetchWithConnectTimeout(
+        OPENROUTER_MODELS_URL,
+        {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        },
+        OPENROUTER_MODELS_TIMEOUT_MS,
+        callerAbortSignal,
+      );
+    } catch {
+      throw new ProviderErrorException(
+        'OpenRouter models catalog request failed',
+      );
+    }
   }
 
   private async sendChatRequestForStream(

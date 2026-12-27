@@ -43,7 +43,7 @@
 
 ## 3. Reglas operativas para las variantes `:free`
 
-Como la disponibilidad de modelos gratuitos en OpenRouter cambia cada pocas semanas, conviene gestionarlos como **entradas intercambiables** en `openrouter-models.catalog.ts` (marcando `isActive: false` cuando alguno desaparezca, sin tocar chats antiguos):
+Como la disponibilidad de modelos gratuitos en OpenRouter cambia cada pocas semanas, el backend **descubre dinámicamente** los modelos `:free` aptos para chat desde la API pública `GET https://openrouter.ai/api/v1/models` (sin requerir API key), mediante `GET /api/ai/providers/openrouter/models/free` y fusionándolos automáticamente en `GET /api/ai/catalog`. Las entradas `:free` de `openrouter-models.catalog.ts` actúan como **respaldo local** y preservan compatibilidad de `modelKey` para chats existentes:
 
 - **Variantes `:free` vigentes para esta selección:**
   - `nvidia/nemotron-3.5-lightning:free` *(ideal para probar tareas internas a $0)*

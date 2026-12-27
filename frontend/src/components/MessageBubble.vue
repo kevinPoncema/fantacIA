@@ -87,7 +87,7 @@ function submitEdit(): void {
     class="group flex gap-3 w-full"
     :class="isUser ? 'justify-end' : 'justify-start'"
   >
-    <!-- Assistant / GM Avatar -->
+    <!-- Assistant / GM Avatar (lateral en escritorio) -->
     <CharacterAvatar
       v-if="!isUser"
       :src="speaker?.avatarUrl ?? null"
@@ -95,15 +95,28 @@ function submitEdit(): void {
       size="sm"
       shape="circle"
       :accent="isRoleplay ? 'secondary' : 'primary'"
-      class="mt-0.5"
+      class="hidden sm:flex mt-0.5"
     />
 
     <div
-      class="flex flex-col max-w-[88%] sm:max-w-[78%] min-w-0"
-      :class="isUser ? 'items-end' : 'items-start'"
+      class="flex flex-col min-w-0"
+      :class="
+        isUser
+          ? 'items-end max-w-[88%] sm:max-w-[78%]'
+          : 'items-start w-full sm:w-auto sm:max-w-[78%]'
+      "
     >
       <!-- Speaker Header -->
       <div class="flex items-center gap-2 mb-1 px-1">
+        <CharacterAvatar
+          v-if="!isUser"
+          :src="speaker?.avatarUrl ?? null"
+          :name="speaker?.name ?? (isRoleplay ? 'GM' : 'IA')"
+          size="xs"
+          shape="circle"
+          :accent="isRoleplay ? 'secondary' : 'primary'"
+          class="sm:hidden"
+        />
         <span class="text-title-sm" :class="isUser ? 'text-on-surface-variant' : isRoleplay ? 'text-secondary' : 'text-primary'">
           {{ isUser ? 'Tú' : speaker?.name ?? (isRoleplay ? 'Maestro de Juego' : 'Personaje') }}
         </span>
@@ -178,8 +191,8 @@ function submitEdit(): void {
           isUser
             ? 'bg-surface-container-high border border-outline-variant text-on-surface rounded-tr-xs'
             : isFailed
-              ? 'bg-error-container/30 border border-error/40 text-on-error-container rounded-tl-xs'
-              : 'bg-surface-container border border-outline-variant/80 text-on-surface rounded-tl-xs'
+              ? 'max-w-full bg-error-container/30 border border-error/40 text-on-error-container rounded-tl-xs'
+              : 'max-w-full bg-surface-container border border-outline-variant/80 text-on-surface rounded-tl-xs'
         "
       >
         <template v-for="(segment, index) in segments" :key="index">

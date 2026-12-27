@@ -18,6 +18,7 @@ import { OllamaModelNameDto } from '../dto/ollama-model.dto';
 import {
   AiService,
   type AiCatalogResponseView,
+  type DynamicOpenRouterFreeModelsView,
   type ProviderModelsResponseView,
 } from '../services/ai.service';
 
@@ -110,6 +111,13 @@ export class AiController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteOllamaModel(@Param('modelName') modelName: string): Promise<void> {
     return this.aiService.deleteOllamaModel(modelName);
+  }
+
+  @Get('providers/openrouter/models/free')
+  getOpenRouterFreeModels(
+    @Query('refresh') refresh?: string,
+  ): Promise<DynamicOpenRouterFreeModelsView> {
+    return this.aiService.getDynamicFreeOpenRouterModels(refresh === 'true');
   }
 
   @Get('providers/:provider/models')

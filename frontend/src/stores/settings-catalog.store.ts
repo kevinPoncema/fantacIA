@@ -11,6 +11,8 @@ import type {
   AiModelEntry,
   AiProvider,
   AiProviderCatalogEntry,
+  DynamicOpenRouterFreeModelsResponse,
+  DynamicOpenRouterFreeModelsSource,
   ImageStyleEntry,
   OllamaHealthResponse,
 } from '@/types/api.types';
@@ -88,6 +90,9 @@ export const useCatalogStore = defineStore('catalog', () => {
   const providers = ref<AiProviderCatalogEntry[]>([]);
   const imageStyles = ref<ImageStyleEntry[]>([]);
   const ollamaHealth = ref<OllamaHealthResponse | null>(null);
+  const openRouterFreeSource = ref<DynamicOpenRouterFreeModelsSource | null>(null);
+  const openRouterFreeFetchedAt = ref<string | null>(null);
+  const isRefreshingFreeModels = ref(false);
   const isLoaded = ref(false);
 
   async function loadCatalog(force = false): Promise<void> {
@@ -96,6 +101,49 @@ export const useCatalogStore = defineStore('catalog', () => {
     providers.value = response.providers;
     imageStyles.value = response.imageStyles;
     isLoaded.value = true;
+  }
+
+  function replaceOpenRouterFreeModels(freeModels: AiModelEntry[]): void {
+    const providerIndex = providers.value.findIndex(
+      (candidate) => candidate.provider === 'openrouter',
+    );
+    if (providerIndex === -1) return;
+
+    const currentProvider = providers.value[providerIndex]!;
+    const paidModels = currentProvider.models.filter(
+      (model) =>
+        !model.modelKey.endsWith('-free') && !model.providerModelId.endsWith(':free'),
+    );
+    const seenKeys = new Set<string>();
+    const mergedModels: AiModelEntry[] = [];
+    for (const candidate of [...paidModels, ...freeModels]) {
+      if (seenKeys.has(candidate.modelKey)) continue;
+      seenKeys.add(candidate.modelKey);
+      mergedModels.push(candidate);
+    }
+    providers.value[providerIndex] = {
+      ...currentProvider,
+      models: mergedModels,
+    };
+  }
+
+  async function refreshOpenRouterFreeModels(
+    forceRefresh = true,
+  ): Promise<DynamicOpenRouterFreeModelsResponse> {
+    isRefreshingFreeModels.value = true;
+    try {
+      const response = await aiApi.getOpenRouterFreeModels(forceRefresh);
+      openRouterFreeSource.value = response.source;
+      openRouterFreeFetchedAt.value = response.fetchedAt;
+      if (isLoaded.value) {
+        replaceOpenRouterFreeModels(response.models);
+      } else {
+        await loadCatalog(true);
+      }
+      return response;
+    } finally {
+      isRefreshingFreeModels.value = false;
+    }
   }
 
   function getActiveModels(provider: AiProvider): AiModelEntry[] {
@@ -125,8 +173,12 @@ export const useCatalogStore = defineStore('catalog', () => {
     providers,
     imageStyles,
     ollamaHealth,
+    openRouterFreeSource,
+    openRouterFreeFetchedAt,
+    isRefreshingFreeModels,
     isLoaded,
     loadCatalog,
+    refreshOpenRouterFreeModels,
     getActiveModels,
     getModelDisplayName,
     getProviderDisplayName,

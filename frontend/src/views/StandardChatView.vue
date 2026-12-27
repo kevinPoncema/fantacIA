@@ -216,11 +216,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="chat" class="h-full flex overflow-hidden bg-background">
+  <div v-if="chat" class="h-full min-h-0 flex overflow-hidden bg-background">
     <!-- Center Chat Column -->
-    <div class="flex-1 min-w-0 flex flex-col h-full">
+    <div class="flex-1 min-w-0 min-h-0 flex flex-col h-full">
       <!-- Top Bar -->
-      <header class="h-14 shrink-0 px-3 sm:px-5 border-b border-outline-variant bg-surface-container-lowest flex items-center justify-between gap-2">
+      <header class="sticky top-0 z-20 h-14 shrink-0 px-3 sm:px-5 border-b border-outline-variant bg-surface-container-lowest flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
           <RouterLink
             to="/chats"
@@ -262,7 +262,7 @@ onUnmounted(() => {
       <!-- Messages -->
       <div
         ref="messagesContainer"
-        class="flex-1 overflow-y-auto px-3 sm:px-6 py-5"
+        class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-6 py-5"
         @scroll.passive="handleMessagesScroll"
       >
         <div class="max-w-3xl mx-auto flex flex-col gap-5">
@@ -286,13 +286,19 @@ onUnmounted(() => {
           </TransitionGroup>
 
           <!-- Live Draft Bubble -->
-          <div v-if="stream.isStreaming.value && stream.draftContent.value" class="flex gap-3 items-start">
-            <CharacterAvatar :src="primarySpeaker?.avatarUrl ?? null" :name="primarySpeaker?.name ?? 'IA'" size="sm" shape="circle" accent="primary" />
-            <div class="rounded-lg rounded-tl-xs border border-primary/40 bg-surface-container px-4 py-3 text-body-lg leading-[1.68] whitespace-pre-wrap max-w-[82%]">
-              <template v-for="(segment, index) in draftSegments" :key="index">
-                <em v-if="segment.isAction" class="italic text-narrative-action">{{ segment.text }}</em>
-                <span v-else>{{ segment.text }}</span>
-              </template><span class="inline-block w-2 h-4 bg-primary animate-pulse ml-0.5 align-middle" />
+          <div v-if="stream.isStreaming.value && stream.draftContent.value" class="flex gap-3 items-start w-full">
+            <CharacterAvatar :src="primarySpeaker?.avatarUrl ?? null" :name="primarySpeaker?.name ?? 'IA'" size="sm" shape="circle" accent="primary" class="hidden sm:flex mt-0.5" />
+            <div class="flex flex-col items-start w-full sm:w-auto sm:max-w-[82%] min-w-0">
+              <div class="flex sm:hidden items-center gap-2 mb-1 px-1">
+                <CharacterAvatar :src="primarySpeaker?.avatarUrl ?? null" :name="primarySpeaker?.name ?? 'IA'" size="xs" shape="circle" accent="primary" />
+                <span class="text-title-sm text-primary">{{ primarySpeaker?.name ?? 'Personaje' }}</span>
+              </div>
+              <div class="max-w-full rounded-lg rounded-tl-xs border border-primary/40 bg-surface-container px-4 py-3 text-body-lg leading-[1.68] whitespace-pre-wrap break-words">
+                <template v-for="(segment, index) in draftSegments" :key="index">
+                  <em v-if="segment.isAction" class="italic text-narrative-action">{{ segment.text }}</em>
+                  <span v-else>{{ segment.text }}</span>
+                </template><span class="inline-block w-2 h-4 bg-primary animate-pulse ml-0.5 align-middle" />
+              </div>
             </div>
           </div>
 
@@ -318,7 +324,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Composer -->
-      <footer class="shrink-0 border-t border-outline-variant bg-surface-container-lowest p-3 sm:px-6 safe-area-bottom">
+      <footer class="relative z-20 shrink-0 border-t border-outline-variant bg-surface-container-lowest px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-6">
         <div class="max-w-3xl mx-auto flex flex-col gap-2">
           <StreamStatusBar
             :is-streaming="stream.isStreaming.value"
@@ -329,7 +335,7 @@ onUnmounted(() => {
             @cancel="stream.cancelStream"
           />
 
-          <form class="flex items-end gap-2" @submit.prevent="handleSend">
+          <form class="flex items-center gap-2" @submit.prevent="handleSend">
             <textarea
               ref="composerInput"
               v-model="messageDraft"
@@ -340,7 +346,7 @@ onUnmounted(() => {
             />
             <button
               type="submit"
-              class="h-11 px-4 rounded-md bg-primary-container hover:bg-primary text-white inline-flex items-center justify-center shrink-0 disabled:opacity-40 transition-colors"
+              class="h-11 w-11 rounded-md bg-primary-container hover:bg-primary text-white inline-flex items-center justify-center shrink-0 disabled:opacity-40 transition-colors"
               :disabled="!messageDraft.trim() || stream.isStreaming.value"
               aria-label="Enviar mensaje"
             >
@@ -379,7 +385,7 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-4">
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4">
         <SceneCharactersPanel
           v-if="activePanelTab === 'scene'"
           :chat-id="chatId"

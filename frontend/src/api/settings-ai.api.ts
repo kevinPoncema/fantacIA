@@ -3,6 +3,7 @@ import type {
   AiCredentialRecord,
   AiModelEntry,
   AiProvider,
+  DynamicOpenRouterFreeModelsResponse,
   OllamaHealthResponse,
   OllamaInstalledModelsResponse,
   OllamaPullProgressEvent,
@@ -94,6 +95,12 @@ function dispatchOllamaPullSseBlock(
 export const aiApi = {
   getCatalog(): Promise<AiCatalogResponse> {
     return apiRequest<AiCatalogResponse>('/api/ai/catalog');
+  },
+  getOpenRouterFreeModels(refresh = false): Promise<DynamicOpenRouterFreeModelsResponse> {
+    const querySuffix = refresh ? '?refresh=true' : '';
+    return apiRequest<DynamicOpenRouterFreeModelsResponse>(
+      `/api/ai/providers/openrouter/models/free${querySuffix}`,
+    );
   },
   getProviderModels(provider: AiProvider): Promise<{ provider: AiProvider; models: AiModelEntry[] }> {
     return apiRequest<{ provider: AiProvider; models: AiModelEntry[] }>(

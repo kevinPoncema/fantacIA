@@ -328,4 +328,48 @@ describe('OpenRouterAdapter', () => {
       }),
     ).rejects.toThrow(ProviderErrorException);
   });
+
+  it('U-OR-09: fetches public OpenRouter models without API key and returns ranked free chat entries', async () => {
+    const adapter = new OpenRouterAdapter(createConfig());
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        data: [
+          {
+            id: 'google/lyria-4',
+            name: 'Google: Lyria 4',
+            context_length: 1_000_000,
+            architecture: { output_modalities: ['text', 'audio'] },
+            pricing: { prompt: '0', completion: '0' },
+          },
+          {
+            id: 'acme/storyteller-12b:free',
+            name: 'Acme: Storyteller 12B (free)',
+            context_length: 262_144,
+            architecture: { output_modalities: ['text'] },
+            supported_parameters: ['max_tokens', 'response_format', 'temperature'],
+            pricing: { prompt: '0', completion: '0' },
+          },
+          {
+            id: 'openrouter/free',
+            name: 'Free Models Router',
+            context_length: 200_000,
+            architecture: { output_modalities: ['text'] },
+            supported_parameters: ['max_tokens', 'temperature'],
+            pricing: { prompt: '0', completion: '0' },
+          },
+        ],
+      }),
+    } as unknown as Response);
+
+    const freeModels = await adapter.fetchFreeChatModels();
+    const [calledUrl, init] = fetchSpy.mock.calls[0];
+    expect(calledUrl).toBe('https://openrouter.ai/api/v1/models');
+    expect(init?.method).toBe('GET');
+    expect(freeModels.map((entry) => entry.providerModelId)).toEqual([
+      'acme/storyteller-12b:free',
+      'openrouter/free',
+    ]);
+  });
 });
