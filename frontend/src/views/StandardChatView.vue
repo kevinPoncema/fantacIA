@@ -149,16 +149,20 @@ onMounted(loadWorkspace);
           </RouterLink>
           <CharacterAvatar :src="primarySpeaker?.avatarUrl ?? null" :name="primarySpeaker?.name ?? 'Chat'" size="sm" shape="circle" accent="primary" />
           <div class="min-w-0">
-            <h1 class="font-headline text-title-md text-on-surface truncate">
+            <h1 class="font-headline text-title-md text-on-surface truncate leading-tight">
               {{ chat.title || primarySpeaker?.name || 'Chat convencional' }}
             </h1>
             <button
               type="button"
-              class="text-[11px] font-mono text-on-surface-variant hover:text-primary flex items-center gap-1 truncate"
+              class="mt-0.5 inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant hover:text-on-surface transition-colors max-w-full"
+              title="Haz clic para cambiar proveedor o modelo"
               @click="showModelModal = true"
             >
-              {{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}
-              <span class="material-symbols-outlined text-[13px]">swap_horiz</span>
+              <span class="shrink-0">Modelo:</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary font-mono font-medium truncate">
+                {{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}
+                <span class="material-symbols-outlined text-[13px] shrink-0">swap_horiz</span>
+              </span>
             </button>
           </div>
         </div>

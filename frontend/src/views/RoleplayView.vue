@@ -198,15 +198,21 @@ onUnmounted(() => {
           </RouterLink>
           <CharacterAvatar :src="gameMasterSpeaker?.avatarUrl ?? null" :name="gameMasterSpeaker?.name ?? 'GM'" size="sm" shape="circle" accent="secondary" />
           <div class="min-w-0">
-            <h1 class="font-headline text-title-md text-on-surface truncate">
+            <h1 class="font-headline text-title-md text-on-surface truncate leading-tight">
               {{ chat.title || 'Aventura de Rol' }}
             </h1>
             <button
               type="button"
-              class="text-[11px] font-mono text-secondary hover:underline flex items-center gap-1 truncate"
+              class="mt-0.5 inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant hover:text-on-surface transition-colors max-w-full"
+              title="Haz clic para cambiar proveedor, modelo o suerte del dado"
               @click="showModelModal = true"
             >
-              {{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }} · Dado {{ getDiceBiasLabel(chat.diceBiasMode) }}
+              <span class="shrink-0">Modelo:</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-secondary/45 bg-secondary/10 hover:bg-secondary/20 text-secondary font-mono font-medium truncate">
+                {{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}
+                <span class="material-symbols-outlined text-[13px] shrink-0">swap_horiz</span>
+              </span>
+              <span class="hidden sm:inline shrink-0 opacity-80">· Dado {{ getDiceBiasLabel(chat.diceBiasMode) }}</span>
             </button>
           </div>
         </div>
