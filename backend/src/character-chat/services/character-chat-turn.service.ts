@@ -432,9 +432,9 @@ export class CharacterChatTurnService {
 
     if (preparedContext.streamMode === 'continue') {
       promptMessages.push({
-        role: 'system',
+        role: 'user',
         content:
-          'Continúa directamente desde la última palabra exacta de tu último mensaje anterior, sin repetir el texto ya escrito ni añadir prefijos de nombre como [Personaje]:.',
+          'Continúa el mensaje anterior exactamente desde la última palabra donde se cortó, manteniendo el mismo estilo y voz narrativa. No repitas texto ya escrito ni añadas prefijos, nombres entre corchetes ni explicaciones.',
       });
     }
 

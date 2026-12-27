@@ -25,7 +25,6 @@ export interface ActiveStreamState {
 }
 
 const MAX_AUTO_RETRIES = 3;
-const MAX_AUTO_MODEL_SWITCHES = 2;
 const AUTO_RETRY_DELAYS_MS = [1000, 2000, 3500] as const;
 
 const PREFERRED_FALLBACK_ORDER: readonly string[] = [
@@ -94,18 +93,25 @@ export function useChatStream(mode: ChatMode) {
           !model.modelKey.includes('image'),
       );
 
-    const priorityIndex = (modelKey: string): number => {
-      const idx = PREFERRED_FALLBACK_ORDER.indexOf(modelKey);
-      return idx === -1 ? PREFERRED_FALLBACK_ORDER.length : idx;
-    };
+    const activeByKey = new Map(
+      activeModels.map((model) => [model.modelKey, model]),
+    );
 
-    return [...activeModels]
-      .sort((a, b) => priorityIndex(a.modelKey) - priorityIndex(b.modelKey))
-      .slice(0, MAX_AUTO_MODEL_SWITCHES)
-      .map((model) => ({
-        modelKey: model.modelKey,
-        displayName: model.displayName,
-      }));
+    const configuredOrder = preferences.value.fallbackModelRotationList;
+    const orderedKeys =
+      configuredOrder.length > 0 ? configuredOrder : PREFERRED_FALLBACK_ORDER;
+
+    const selectedCandidates: Array<{ modelKey: string; displayName: string }> = [];
+    for (const modelKey of orderedKeys) {
+      const matchedModel = activeByKey.get(modelKey);
+      if (!matchedModel) continue;
+      selectedCandidates.push({
+        modelKey: matchedModel.modelKey,
+        displayName: matchedModel.displayName,
+      });
+    }
+
+    return selectedCandidates;
   }
 
   function buildCallbacks(
@@ -158,6 +164,7 @@ export function useChatStream(mode: ChatMode) {
       const triedModelKeys = new Set<string>(
         activeChat ? [activeChat.activeModelKey] : [],
       );
+      const maxModelSwitches = Math.max(1, preferences.value.maxAutoModelSwitches);
       let modelSwitchCount = 0;
 
       while (true) {
@@ -219,7 +226,7 @@ export function useChatStream(mode: ChatMode) {
           shouldSwitchModel =
             preferences.value.autoSwitchModelOnFailure &&
             Boolean(chatsStore.activeChat) &&
-            modelSwitchCount < MAX_AUTO_MODEL_SWITCHES;
+            modelSwitchCount < maxModelSwitches;
         }
 
         if (!shouldSwitchModel || !chatsStore.activeChat) {
@@ -237,7 +244,7 @@ export function useChatStream(mode: ChatMode) {
         triedModelKeys.add(nextCandidate.modelKey);
         modelSwitchCount += 1;
         autoRetryAttempt.value = 0;
-        customStatusText.value = `Cambiando a ${nextCandidate.displayName} (cambio ${modelSwitchCount}/${MAX_AUTO_MODEL_SWITCHES})...`;
+        customStatusText.value = `Rotando a ${nextCandidate.displayName} (cambio ${modelSwitchCount}/${maxModelSwitches})...`;
 
         try {
           await chatsStore.updateChat(chatId, {
@@ -245,7 +252,7 @@ export function useChatStream(mode: ChatMode) {
             activeModelKey: nextCandidate.modelKey,
           });
           toastStore.info(
-            `Modelo anterior sin respuesta. Cambiado automáticamente a ${nextCandidate.displayName} (${modelSwitchCount}/${MAX_AUTO_MODEL_SWITCHES}).`,
+            `Modelo anterior sin respuesta. Rotado automáticamente a ${nextCandidate.displayName} (${modelSwitchCount}/${maxModelSwitches}).`,
           );
         } catch {
           break;

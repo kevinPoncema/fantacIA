@@ -51,6 +51,59 @@ const openrouterPaidModels = computed(() =>
   ),
 );
 
+const rotationModelEntries = computed(() => {
+  const byKey = new Map(
+    openrouterEnrichedModels.value.map((model) => [model.modelKey, model]),
+  );
+  return preferences.value.fallbackModelRotationList
+    .map((modelKey) => byKey.get(modelKey))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+});
+
+function isModelInRotation(modelKey: string): boolean {
+  return preferences.value.fallbackModelRotationList.includes(modelKey);
+}
+
+function toggleModelInRotation(modelKey: string): void {
+  const currentList = preferences.value.fallbackModelRotationList;
+  if (currentList.includes(modelKey)) {
+    preferences.value.fallbackModelRotationList = currentList.filter(
+      (entry) => entry !== modelKey,
+    );
+    return;
+  }
+  preferences.value.fallbackModelRotationList = [...currentList, modelKey];
+}
+
+function moveRotationModel(modelKey: string, direction: -1 | 1): void {
+  const updatedList = [...preferences.value.fallbackModelRotationList];
+  const currentIndex = updatedList.indexOf(modelKey);
+  const targetIndex = currentIndex + direction;
+  if (currentIndex === -1 || targetIndex < 0 || targetIndex >= updatedList.length) {
+    return;
+  }
+  const [movedItem] = updatedList.splice(currentIndex, 1);
+  updatedList.splice(targetIndex, 0, movedItem!);
+  preferences.value.fallbackModelRotationList = updatedList;
+}
+
+function selectAllFreeModelsInRotation(): void {
+  const existingKeys = new Set(preferences.value.fallbackModelRotationList);
+  const nextList = [...preferences.value.fallbackModelRotationList];
+  for (const model of openrouterFreeModels.value) {
+    if (!existingKeys.has(model.modelKey)) {
+      nextList.push(model.modelKey);
+    }
+  }
+  preferences.value.fallbackModelRotationList = nextList;
+}
+
+function clearFreeModelsInRotation(): void {
+  const freeKeys = new Set(openrouterFreeModels.value.map((model) => model.modelKey));
+  preferences.value.fallbackModelRotationList =
+    preferences.value.fallbackModelRotationList.filter((key) => !freeKeys.has(key));
+}
+
 async function handleSaveProfile(): Promise<void> {
   const trimmedUsername = profileUsername.value.trim();
   if (!trimmedUsername) {
@@ -309,24 +362,178 @@ onMounted(async () => {
       @save-preference="handleSaveOllama"
     />
 
-    <!-- Automatic Model Fallback -->
-    <section class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex items-start justify-between gap-4">
-      <div class="min-w-0">
-        <h2 class="font-headline text-headline-md text-on-surface">
-          Cambio automático de modelo ante fallos
-        </h2>
-        <p class="mt-1 text-body-sm text-on-surface-variant leading-relaxed">
-          Si el modelo actual falla tras los 3 reintentos automáticos, cambia hasta <strong>2 veces</strong> a otro modelo activo del mismo proveedor sin duplicar tu mensaje.
-        </p>
+    <!-- Automatic Model Fallback & Rotation -->
+    <section class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex flex-col gap-4">
+      <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <h2 class="font-headline text-headline-md text-on-surface">
+            Modelo automático y rotación ante fallos
+          </h2>
+          <p class="mt-1 text-body-sm text-on-surface-variant leading-relaxed">
+            Si el modelo actual falla tras los 3 reintentos automáticos, rota en orden por los modelos gratuitos y de pago que elijas aquí sin duplicar tu mensaje.
+          </p>
+        </div>
+        <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1" aria-label="Activar rotación automática de modelos">
+          <input
+            v-model="preferences.autoSwitchModelOnFailure"
+            type="checkbox"
+            class="sr-only peer"
+          />
+          <div class="w-11 h-6 bg-surface-container-highest border border-outline-variant rounded-full peer peer-checked:bg-primary transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:after:translate-x-5" />
+        </label>
       </div>
-      <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1" aria-label="Activar cambio automático de modelo">
-        <input
-          v-model="preferences.autoSwitchModelOnFailure"
-          type="checkbox"
-          class="sr-only peer"
-        />
-        <div class="w-11 h-6 bg-surface-container-highest border border-outline-variant rounded-full peer peer-checked:bg-primary transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:after:translate-x-5" />
-      </label>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-outline-variant/60">
+        <div>
+          <p class="text-label-md text-on-surface">Máximo de cambios por turno</p>
+          <p class="text-[12px] text-on-surface-variant">Cuántos modelos distintos probará antes de mostrar el error.</p>
+        </div>
+        <select
+          v-model.number="preferences.maxAutoModelSwitches"
+          class="rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-body-sm text-on-surface shrink-0"
+        >
+          <option :value="2">Hasta 2 cambios</option>
+          <option :value="3">Hasta 3 cambios</option>
+          <option :value="5">Hasta 5 cambios</option>
+          <option :value="10">Toda la lista (máx. 10)</option>
+        </select>
+      </div>
+
+      <!-- Free Models Selection -->
+      <div class="flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-label-md text-tertiary font-medium">Modelos gratuitos (:free)</h3>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="text-[11px] text-tertiary hover:underline"
+              @click="selectAllFreeModelsInRotation"
+            >
+              Seleccionar todos
+            </button>
+            <button
+              type="button"
+              class="text-[11px] text-on-surface-variant hover:underline"
+              @click="clearFreeModelsInRotation"
+            >
+              Quitar gratis
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <label
+            v-for="model in openrouterFreeModels"
+            :key="model.modelKey"
+            class="flex items-center gap-2.5 rounded-sm border px-3 py-2 cursor-pointer transition-colors"
+            :class="
+              isModelInRotation(model.modelKey)
+                ? 'border-tertiary/50 bg-tertiary/10 text-on-surface'
+                : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface'
+            "
+          >
+            <input
+              type="checkbox"
+              class="rounded accent-tertiary shrink-0"
+              :checked="isModelInRotation(model.modelKey)"
+              @change="toggleModelInRotation(model.modelKey)"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="text-body-sm truncate">{{ model.displayName }}</p>
+              <p class="text-[11px] text-tertiary">$0 · {{ model.guidance.intelligenceLabel }}</p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Paid Models Selection -->
+      <div class="flex flex-col gap-2">
+        <h3 class="text-label-md text-secondary font-medium">Modelos de pago (respaldo)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <label
+            v-for="model in openrouterPaidModels"
+            :key="model.modelKey"
+            class="flex items-center gap-2.5 rounded-sm border px-3 py-2 cursor-pointer transition-colors"
+            :class="
+              isModelInRotation(model.modelKey)
+                ? 'border-secondary/50 bg-secondary/10 text-on-surface'
+                : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface'
+            "
+          >
+            <input
+              type="checkbox"
+              class="rounded accent-secondary shrink-0"
+              :checked="isModelInRotation(model.modelKey)"
+              @change="toggleModelInRotation(model.modelKey)"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="text-body-sm truncate">{{ model.displayName }}</p>
+              <p class="text-[11px] text-on-surface-variant truncate">
+                {{ model.formattedPriceLabel }} · {{ model.guidance.intelligenceLabel }}
+              </p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Ordered Rotation Queue -->
+      <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/60">
+        <p class="text-label-md text-on-surface">
+          Orden de rotación ({{ rotationModelEntries.length }} seleccionados)
+        </p>
+        <p v-if="rotationModelEntries.length === 0" class="text-[12px] text-warning">
+          No hay modelos en tu lista; se usará el orden sugerido automáticamente.
+        </p>
+        <ol v-else class="flex flex-col gap-1.5">
+          <li
+            v-for="(entry, index) in rotationModelEntries"
+            :key="entry.modelKey"
+            class="flex items-center justify-between gap-2 rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-body-sm"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-mono text-[11px] text-on-surface-variant w-5 shrink-0">{{ index + 1 }}.</span>
+              <span class="truncate text-on-surface">{{ entry.displayName }}</span>
+              <span
+                class="px-1.5 py-0.5 rounded-xs text-[10px] shrink-0 border"
+                :class="
+                  entry.guidance.isFree
+                    ? 'border-tertiary/40 bg-tertiary/10 text-tertiary'
+                    : 'border-secondary/40 bg-secondary/10 text-secondary'
+                "
+              >
+                {{ entry.guidance.isFree ? 'Gratis' : entry.formattedPriceLabel }}
+              </span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                class="p-1 rounded-xs text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high disabled:opacity-30"
+                :disabled="index === 0"
+                aria-label="Subir prioridad"
+                @click="moveRotationModel(entry.modelKey, -1)"
+              >
+                <span class="material-symbols-outlined text-[16px]">arrow_upward</span>
+              </button>
+              <button
+                type="button"
+                class="p-1 rounded-xs text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high disabled:opacity-30"
+                :disabled="index === rotationModelEntries.length - 1"
+                aria-label="Bajar prioridad"
+                @click="moveRotationModel(entry.modelKey, 1)"
+              >
+                <span class="material-symbols-outlined text-[16px]">arrow_downward</span>
+              </button>
+              <button
+                type="button"
+                class="p-1 rounded-xs text-on-surface-variant hover:text-error hover:bg-error/10"
+                aria-label="Quitar de rotación"
+                @click="toggleModelInRotation(entry.modelKey)"
+              >
+                <span class="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          </li>
+        </ol>
+      </div>
     </section>
 
     <!-- Local Voice Reading (Web Speech API) -->

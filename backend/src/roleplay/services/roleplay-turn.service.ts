@@ -623,9 +623,9 @@ export class RoleplayTurnService {
 
     if (preparedContext.streamMode === 'continue') {
       promptMessages.push({
-        role: 'system',
+        role: 'user',
         content:
-          'Continúa exactamente desde donde se cortó la narración anterior del Maestro de Juego, sin repetir texto.',
+          'Continúa la narración anterior del Maestro de Juego exactamente desde la última palabra donde se cortó, sin repetir texto ni añadir encabezados ni explicaciones.',
       });
     }
 

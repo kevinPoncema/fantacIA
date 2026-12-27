@@ -357,6 +357,9 @@ Para preservar streaming fluido y evitar que modelos económicos rompan la narra
 - **Cancelación:** el frontend usa `fetch()` + `ReadableStream` + `AbortController`. Al cancelar, el controlador propaga el aborto al `AbortSignal` del adapter; el texto ya recibido se guarda como `incomplete`.
 - **Bloqueo por conversación:** un mapa en memoria por `chatId` (suficiente para despliegue de instancia única sin Redis) evita dos generaciones simultáneas sobre el mismo chat devolviendo `409 generation_in_progress`.
 - **Estados visibles sin parpadeo:** solo se emiten eventos `status` para etapas con latencia perceptible (`preparing_scene`, `building_context`, `compacting_memory`, `awaiting_model`, `updating_game_state`).
+- **Enrutamiento y detección de cortes en `OpenRouterAdapter`:** se envía `reasoning: { enabled: false }` para evitar salidas vacías por consumo total en pensamiento interno, y no se fuerza `provider: { sort: 'price' }` para priorizar estabilidad del proveedor. Si el stream cierra sin `finish_reason: "stop"` explícito, `parseOpenAiSseStream` devuelve `finishReason: 'length'` para persistir la respuesta como `incomplete` y habilitar el botón `Continuar`.
+- **Preferencias locales del cliente (`frontend`):** `useClientPreferences` persiste en `localStorage` (`fantacia_client_preferences_v1`) los ajustes exclusivamente locales que no requieren columnas de BD: `autoSwitchModelOnFailure`, `maxAutoModelSwitches`, `fallbackModelRotationList`, `ttsVoiceUri`, `ttsRate` y `ttsPitch`. La lectura en voz alta (`useTextToSpeech`) usa `window.speechSynthesis` del navegador sin llamadas de red.
+- **Capa de micro-animaciones (`frontend/src/style.css`):** tokens globales y recetas de `transitions.dev` (`button-press-and-hover`, `modal-open-close`, `toast-open-close`, `shimmer-text`, `drawer-sheet`, `list-row-enter-and-exit`), todas con soporte de `prefers-reduced-motion: reduce` y listener pasivo `touchstart` en `main.ts` para `:active` en iOS Safari.
 
 ---
 
@@ -398,7 +401,7 @@ Para preservar streaming fluido y evitar que modelos económicos rompan la narra
     +------------------------>[ OpenRouter (HTTPS) / Ollama (host.docker.internal) ]
 ```
 
-- **Exposición segura en local:** los puertos publicados hacia el host se enlazan a `127.0.0.1` (`127.0.0.1:8080:80` para `web`, `127.0.0.1:5432:5432` opcional en dev para `postgres`); `api` solo usa `expose: ["3000"]` dentro de la red Docker.
+- **Exposición en local / LAN:** `web` se publica en `0.0.0.0:8080:80` para permitir acceso desde otros dispositivos en la misma red Wi-Fi sin abrir puertos en el router; `postgres` (`127.0.0.1:5432:5432`) y `minio` (`127.0.0.1:9000-9001`) permanecen restringidos a loopback y `api` solo usa `expose: ["3000"]` dentro de la red Docker.
 - **Perfil opcional para MinIO:** el servicio `minio` se define con `profiles: ["s3"]` para no consumir memoria cuando `S3_ENABLED=false`. Se levanta con `docker compose --profile s3 up -d` cuando se necesite probar subida/generación de imágenes en local.
 - **Migraciones TypeORM:** `DB_SYNC=true` únicamente en desarrollo inicial; para despliegues estables o producción se usa `DB_SYNC=false` y migraciones explícitas (`typeorm migration:run`).
 

@@ -33,6 +33,9 @@ import { LorebookMatcherService } from './lorebook-matcher.service';
 import { formatPersonaSnapshot } from './persona-snapshot.helper';
 
 const LOREBOOK_LOOKBACK_MESSAGES = 6;
+const MAX_AUTO_CONTINUATIONS = 2;
+const AUTO_CONTINUATION_USER_PROMPT =
+  'Continúa el mensaje anterior exactamente desde la última palabra donde se cortó, manteniendo el mismo estilo y voz narrativa. No repitas texto ya escrito ni añadas prefijos, nombres entre corchetes ni explicaciones.';
 
 export interface TurnStreamState {
   generatedText: string;
@@ -176,26 +179,192 @@ export class TurnStreamSupportService {
     streamState: TurnStreamState,
     sendEvent: (streamEvent: SseStreamEvent) => void,
   ): Promise<void> {
+    await this.streamSinglePass(
+      input,
+      input.messages,
+      streamState,
+      sendEvent,
+      false,
+    );
+
+    for (
+      let continuationPass = 1;
+      continuationPass <= MAX_AUTO_CONTINUATIONS;
+      continuationPass++
+    ) {
+      if (
+        streamState.finishReason !== 'length' ||
+        input.abortSignal.aborted ||
+        streamState.generatedText.trim().length === 0
+      ) {
+        break;
+      }
+
+      const previousLength = streamState.generatedText.length;
+      const continuationMessages: AiChatMessage[] = [
+        ...input.messages,
+        { role: 'assistant', content: streamState.generatedText },
+        { role: 'user', content: AUTO_CONTINUATION_USER_PROMPT },
+      ];
+
+      this.logger.log(
+        `Auto-continuing truncated response (${continuationPass}/${MAX_AUTO_CONTINUATIONS}) for model ${input.providerModelId}`,
+      );
+
+      try {
+        await this.streamSinglePass(
+          input,
+          continuationMessages,
+          streamState,
+          sendEvent,
+          true,
+        );
+      } catch (caughtError: unknown) {
+        if (input.abortSignal.aborted) {
+          streamState.finishReason = 'aborted';
+          break;
+        }
+        const errorDetail =
+          caughtError instanceof Error ? caughtError.message : 'unknown error';
+        this.logger.warn(
+          `Auto-continuation pass ${continuationPass} failed (${errorDetail}); preserving already-generated text`,
+        );
+        streamState.finishReason = 'length';
+        break;
+      }
+
+      if (streamState.generatedText.length === previousLength) {
+        break;
+      }
+    }
+  }
+
+  private async streamSinglePass(
+    input: StreamAiTurnInput,
+    messages: AiChatMessage[],
+    streamState: TurnStreamState,
+    sendEvent: (streamEvent: SseStreamEvent) => void,
+    isAutoContinuation: boolean,
+  ): Promise<void> {
+    let passUsage: AiUsageMetrics | null = null;
+    let passFinishReason: SseFinishReason = 'stop';
+    let hasNormalizedFirstContinuationChunk = false;
+    let pendingContinuationPrefix = '';
+
     for await (const streamChunk of this.aiService.streamChat({
       provider: input.provider,
       providerModelId: input.providerModelId,
-      messages: input.messages,
+      messages,
       maxOutputTokens: input.maxOutputTokens,
       decryptedApiKey: input.decryptedApiKey,
       abortSignal: input.abortSignal,
     })) {
       if (streamChunk.type === 'token') {
+        if (isAutoContinuation && !hasNormalizedFirstContinuationChunk) {
+          pendingContinuationPrefix += streamChunk.content;
+          if (
+            pendingContinuationPrefix.length < 24 &&
+            /^\s*\[[^\]]*$/.test(pendingContinuationPrefix)
+          ) {
+            continue;
+          }
+          const normalizedChunk = this.normalizeContinuationChunk(
+            streamState.generatedText,
+            pendingContinuationPrefix,
+          );
+          pendingContinuationPrefix = '';
+          hasNormalizedFirstContinuationChunk = true;
+          if (normalizedChunk.length > 0) {
+            streamState.generatedText += normalizedChunk;
+            sendEvent({ event: 'token', payload: { content: normalizedChunk } });
+          }
+          continue;
+        }
+
         streamState.generatedText += streamChunk.content;
         sendEvent({ event: 'token', payload: { content: streamChunk.content } });
       }
       if (streamChunk.type === 'usage') {
-        streamState.usageMetrics = streamChunk.usage;
-        sendEvent({ event: 'usage', payload: streamChunk.usage });
+        passUsage = streamChunk.usage;
       }
       if (streamChunk.type === 'done') {
-        streamState.finishReason = streamChunk.finishReason;
+        passFinishReason = streamChunk.finishReason;
       }
     }
+
+    if (
+      isAutoContinuation &&
+      !hasNormalizedFirstContinuationChunk &&
+      pendingContinuationPrefix.length > 0
+    ) {
+      const normalizedChunk = this.normalizeContinuationChunk(
+        streamState.generatedText,
+        pendingContinuationPrefix,
+      );
+      if (normalizedChunk.length > 0) {
+        streamState.generatedText += normalizedChunk;
+        sendEvent({ event: 'token', payload: { content: normalizedChunk } });
+      }
+    }
+
+    streamState.finishReason = passFinishReason;
+    if (passUsage) {
+      streamState.usageMetrics = this.mergeUsageMetrics(
+        streamState.usageMetrics,
+        passUsage,
+      );
+      sendEvent({ event: 'usage', payload: streamState.usageMetrics });
+    }
+  }
+
+  private mergeUsageMetrics(
+    existingUsage: AiUsageMetrics | null,
+    nextUsage: AiUsageMetrics,
+  ): AiUsageMetrics {
+    if (!existingUsage) {
+      return nextUsage;
+    }
+
+    const totalCostUsd = this.sumNullableCostStrings(
+      existingUsage.estimatedCostUsd,
+      nextUsage.estimatedCostUsd,
+    );
+
+    return {
+      providerModelId: nextUsage.providerModelId || existingUsage.providerModelId,
+      promptTokens: this.sumNullableTokenCounts(
+        existingUsage.promptTokens,
+        nextUsage.promptTokens,
+      ),
+      completionTokens: this.sumNullableTokenCounts(
+        existingUsage.completionTokens,
+        nextUsage.completionTokens,
+      ),
+      estimatedCostUsd: totalCostUsd,
+    };
+  }
+
+  private sumNullableTokenCounts(
+    firstCount: number | null,
+    secondCount: number | null,
+  ): number | null {
+    if (firstCount === null && secondCount === null) {
+      return null;
+    }
+    return (firstCount ?? 0) + (secondCount ?? 0);
+  }
+
+  private sumNullableCostStrings(
+    firstCost: string | null,
+    secondCost: string | null,
+  ): string | null {
+    if (firstCost === null && secondCost === null) {
+      return null;
+    }
+    const parsedSum =
+      Number.parseFloat(firstCost ?? '0') +
+      Number.parseFloat(secondCost ?? '0');
+    return Number.isFinite(parsedSum) ? parsedSum.toFixed(8) : null;
   }
 
   async persistAndEmitOutcome(input: PersistOutcomeInput): Promise<void> {
