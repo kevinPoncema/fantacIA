@@ -24,6 +24,7 @@ import { CharacterArchivedException } from '../exceptions/character.exceptions';
 import {
   CharacterAlreadyInChatException,
   ChatCharacterNotFoundException,
+  LastActiveCharacterException,
 } from '../exceptions/chat-character.exceptions';
 import {
   ChatNotFoundException,
@@ -360,6 +361,9 @@ export class ChatBaseService {
     dto: UpdateChatCharacterDto,
   ): Promise<ChatCharacterDetailView> {
     await this.getOwnedChat(userId, chatId);
+    if (dto.isActiveInScene === false) {
+      await this.assertAtLeastOneActiveCharacterRemains(chatId, chatCharacterId);
+    }
     const updatedLink = await this.chatCharacterRepository.updateCharacter(
       chatCharacterId,
       chatId,
@@ -389,12 +393,34 @@ export class ChatBaseService {
     chatCharacterId: string,
   ): Promise<void> {
     await this.getOwnedChat(userId, chatId);
+    await this.assertAtLeastOneActiveCharacterRemains(chatId, chatCharacterId);
     const wasRemoved = await this.chatCharacterRepository.removeFromChat(
       chatCharacterId,
       chatId,
     );
     if (!wasRemoved) {
       throw new ChatCharacterNotFoundException();
+    }
+  }
+
+  private async assertAtLeastOneActiveCharacterRemains(
+    chatId: string,
+    chatCharacterId: string,
+  ): Promise<void> {
+    const linkedCharacters =
+      await this.chatCharacterRepository.findByChatIdWithCharacter(chatId);
+    const targetLink = linkedCharacters.find(
+      (link) => link.id === chatCharacterId,
+    );
+    if (!targetLink) {
+      throw new ChatCharacterNotFoundException();
+    }
+
+    const activeCount = linkedCharacters.filter(
+      (link) => link.isActiveInScene,
+    ).length;
+    if (targetLink.isActiveInScene && activeCount <= 1) {
+      throw new LastActiveCharacterException();
     }
   }
 

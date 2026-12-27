@@ -22,3 +22,14 @@ export class ChatCharacterNotFoundException extends DomainException {
     });
   }
 }
+
+export class LastActiveCharacterException extends DomainException {
+  constructor() {
+    super({
+      code: 'last_active_character_in_scene',
+      httpStatus: HttpStatus.CONFLICT,
+      userMessage: 'Debe haber al menos un personaje activo en la escena.',
+      retryable: false,
+    });
+  }
+}

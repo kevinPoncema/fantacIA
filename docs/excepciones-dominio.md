@@ -145,6 +145,7 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `CharacterAlreadyInChatException` | `character_already_in_chat` | `409` | `false` | Ese personaje ya está vinculado a este chat. | Se intenta vincular dos veces el mismo `characterId` en un chat. |
 | `ChatCharacterNotFoundException` | `chat_character_not_found` | `404` | `false` | No se encontró el personaje vinculado en esta conversación. | No existe el `chatCharacterId` en ese chat. |
+| `LastActiveCharacterException` | `last_active_character_in_scene` | `409` | `false` | Debe haber al menos un personaje activo en la escena. | Se intenta pausar o desvincular el único personaje activo en escena del chat. |
 
 ### 3.13 Respaldo JSON (`shared/exceptions/backup.exceptions.ts`)
 
