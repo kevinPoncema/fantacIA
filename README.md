@@ -2,7 +2,7 @@
 
 Plataforma web de **chat y juego de rol con personajes de fantasía** bajo el modelo **BYOK (*Bring Your Own Key*)**, donde cada usuario aporta y costea su propia clave de API. Diseñada inicialmente para uso local con Docker Compose y preparada para escalar a una plataforma comunitaria sin rediseños estructurales.
 
-> **Estado actual:** Fase de diseño y especificación técnica (documentación aprobada en `docs/`; implementación de código pendiente).
+> **Estado actual:** Backend (NestJS + TypeORM + PostgreSQL), frontend (Vue 3 + Tailwind CSS + Pinia), seeder automático de 25 personajes públicos (`system1`) y despliegue con Docker Compose (incluyendo MinIO opcional como alternativa local a S3) implementados y operativos.
 
 ---
 
@@ -81,11 +81,68 @@ El backend se divide en cuatro bloques con dependencias unidireccionales:
 
 ---
 
-## Variables de entorno planificadas
+## Variables de entorno y despliegue local
 
-Las principales variables que requerirá `.env` (detalle completo en [`docs/arquitectura.md`](docs/arquitectura.md#92-matriz-consolidada-de-variables-de-entorno-env)):
+### 1. Clonar el repositorio y configurar `.env`
+
+```bash
+git clone <url-del-repositorio> fantacIA
+cd fantacIA
+cp .env.example .env
+```
+
+Genera y completa las claves secretas en `.env` (detalle completo en [`docs/arquitectura.md`](docs/arquitectura.md#92-matriz-consolidada-de-variables-de-entorno-env)):
+
+```bash
+# Clave maestra AES-256-GCM (32 bytes en base64, independiente de JWT)
+openssl rand -base64 32
+
+# Secretos para JWT_ACCESS_SECRET, JWT_REFRESH_SECRET y DICE_ROLL_SIGNING_SECRET
+openssl rand -base64 48
+```
 
 - **Base de datos y app:** `NODE_ENV`, `PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DB_HOST`, `DB_PORT`, `DB_SYNC`.
-- **Seguridad y sesiones:** `JWT_ACCESS_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_TTL_DAYS`, `APP_MASTER_KEY` (32 bytes en base64, independiente de los secretos JWT), `DICE_ROLL_SIGNING_SECRET`.
+- **Seguridad y sesiones:** `JWT_ACCESS_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_TTL_DAYS`, `APP_MASTER_KEY`, `DICE_ROLL_SIGNING_SECRET`.
+- **Seeder opcional:** `SEED_SYSTEM_PASSWORD` (si se deja vacía, se genera una contraseña aleatoria segura para `system1`).
 - **Proveedores IA:** `OLLAMA_BASE_URL`, `OPENROUTER_APP_URL`, `OPENROUTER_APP_NAME`.
 - **Almacenamiento S3 (opcional):** `S3_ENABLED`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE`, `MEDIA_MAX_UPLOAD_MB`.
+
+### 2. Levantar con Docker Compose
+
+- **Sin almacenamiento de objetos S3** (`S3_ENABLED=false`):
+  ```bash
+  docker compose up -d --build
+  ```
+- **Con MinIO local como alternativa a S3** (`S3_ENABLED=true`, crea automáticamente el bucket `fantacia-media`):
+  ```bash
+  docker compose --profile s3 up -d --build
+  ```
+
+Al iniciar, la API ejecuta automáticamente el seeder idempotente de `system1` con **21 etiquetas** y **25 personajes públicos** (si ya existen, no los duplica ni los sobrescribe).
+
+- **Aplicación web:** `http://127.0.0.1:8080`
+- **Consola MinIO** (solo con `--profile s3`): `http://127.0.0.1:9001`
+
+### 3. Usar Ollama y modelos locales
+
+Para utilizar **Ollama** o cualquier modelo local sin costo por token:
+
+1. Instala e inicia Ollama en tu equipo y descarga el modelo deseado (por ejemplo `ollama pull qwen3.5:9b`).
+2. Clona este repositorio, copia `.env.example` a `.env`, genera las claves indicadas arriba y verifica `OLLAMA_BASE_URL` (por defecto `http://host.docker.internal:11434/v1`).
+3. Ejecuta:
+   ```bash
+   docker compose up -d --build
+   ```
+4. La aplicación consulta dinámicamente los modelos instalados en Ollama y **solo muestra el proveedor Ollama en el selector cuando está activo y tiene al menos un modelo descargado**.
+
+---
+
+## Exportar e importar personajes, partidas y chats (JSON)
+
+fantacIA está pensado para que, incluso cuando exista una versión desplegada en la web en el futuro, puedas **descargar cualquier personaje de la comunidad, chat o partida que ya tuvieras en la web** y llevarlo a tu instancia local (o viceversa):
+
+- **Personaje individual:** desde la ficha del personaje (`/characters/:id`) → **Exportar JSON** (`GET /api/backup/export/character/:characterId`), incluye etiquetas y reglas de Lorebook.
+- **Chat o partida autocontenida:** desde la **Bandeja de partidas** (`/chats`) → icono de descarga (`GET /api/backup/export/chat/:chatId`), incluye personajes vinculados, `personaSnapshot`, `GameState`, resúmenes y mensajes.
+- **Respaldo total e importación:** desde **Configuración BYOK y Respaldo** (`/settings`), puedes exportar todo tu contenido (`GET /api/backup/export/full`) o subir cualquier archivo `.json` exportado (`POST /api/backup/import`).
+
+> **Seguridad y portabilidad:** al importar se regeneran todos los UUIDs (`oldId -> newId`) de forma transaccional para evitar colisiones. Ninguna exportación incluye `ai_credentials` (API keys), sesiones ni contraseñas.
