@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  buildAccentInsensitiveSqlExpression,
+  normalizeSearchPattern,
+} from './search-normalize.helper';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { CharacterTag } from '../entities/character-tag.entity';
@@ -269,9 +273,13 @@ export class CharacterRepository {
 
     const trimmedSearch = query.search?.trim();
     if (trimmedSearch) {
+      const nameExpr = buildAccentInsensitiveSqlExpression('character.name');
+      const introExpr = buildAccentInsensitiveSqlExpression(
+        'character.introduction',
+      );
       queryBuilder.andWhere(
-        '(LOWER(character.name) LIKE :pattern OR LOWER(character.introduction) LIKE :pattern)',
-        { pattern: `%${trimmedSearch.toLowerCase()}%` },
+        `(${nameExpr} LIKE :pattern OR ${introExpr} LIKE :pattern)`,
+        { pattern: normalizeSearchPattern(trimmedSearch) },
       );
     }
 

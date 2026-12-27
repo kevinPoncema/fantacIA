@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  buildAccentInsensitiveSqlExpression,
+  normalizeSearchPattern,
+} from './search-normalize.helper';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import type { AiProvider } from '../../ai/catalogs/ai-provider.types';
@@ -82,9 +86,25 @@ export class ChatRepository {
 
     const trimmedSearch = query.search?.trim();
     if (trimmedSearch) {
-      queryBuilder.andWhere("LOWER(COALESCE(chat.title, '')) LIKE :pattern", {
-        pattern: `%${trimmedSearch.toLowerCase()}%`,
-      });
+      const titleExpr = buildAccentInsensitiveSqlExpression(
+        "COALESCE(chat.title, '')",
+      );
+      const characterNameExpr = buildAccentInsensitiveSqlExpression(
+        'linkedCharacter.name',
+      );
+      queryBuilder.andWhere(
+        `(${titleExpr} LIKE :pattern OR EXISTS (
+          SELECT 1
+          FROM chat_characters chatCharacterLink
+          INNER JOIN characters linkedCharacter
+            ON linkedCharacter.id = chatCharacterLink.character_id
+          WHERE chatCharacterLink.chat_id = chat.id
+            AND ${characterNameExpr} LIKE :pattern
+        ))`,
+        {
+          pattern: normalizeSearchPattern(trimmedSearch),
+        },
+      );
     }
 
     const offset = (query.page - 1) * query.limit;
