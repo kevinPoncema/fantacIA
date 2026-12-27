@@ -46,6 +46,7 @@ export interface PublicUserView {
 export interface SessionView {
   id: string;
   isCurrent: boolean;
+  deviceLabel: string | null;
   createdAt: string;
   expiresAt: string;
   revokedAt: string | null;
@@ -95,7 +96,10 @@ export class AuthService {
     );
   }
 
-  async registerUser(dto: RegisterDto): Promise<AuthTokenResult> {
+  async registerUser(
+    dto: RegisterDto,
+    deviceLabel: string | null = null,
+  ): Promise<AuthTokenResult> {
     const normalizedEmail = this.normalizeEmail(dto.email);
     const trimmedUsername = dto.username.trim();
 
@@ -109,17 +113,20 @@ export class AuthService {
       passwordHash,
     });
 
-    return this.issueSessionAndTokens(createdUser);
+    return this.issueSessionAndTokens(createdUser, deviceLabel);
   }
 
-  async loginUser(dto: LoginDto): Promise<AuthTokenResult> {
+  async loginUser(
+    dto: LoginDto,
+    deviceLabel: string | null = null,
+  ): Promise<AuthTokenResult> {
     const normalizedEmail = this.normalizeEmail(dto.email);
     const matchedUser =
       await this.userRepository.findByEmailWithPasswordHash(normalizedEmail);
 
     await this.assertValidCredentials(matchedUser, dto.password);
 
-    return this.issueSessionAndTokens(matchedUser as User);
+    return this.issueSessionAndTokens(matchedUser as User, deviceLabel);
   }
 
   async refreshAccessToken(
@@ -248,7 +255,10 @@ export class AuthService {
     );
   }
 
-  private async issueSessionAndTokens(user: User): Promise<AuthTokenResult> {
+  private async issueSessionAndTokens(
+    user: User,
+    deviceLabel: string | null = null,
+  ): Promise<AuthTokenResult> {
     const rawRefreshToken = this.generateOpaqueRefreshToken();
     const refreshTokenHash = this.hashRefreshToken(rawRefreshToken);
     const expiresAt = this.computeRefreshTokenExpiryDate();
@@ -256,6 +266,7 @@ export class AuthService {
     const createdSession = await this.sessionRepository.createSession({
       userId: user.id,
       tokenHash: refreshTokenHash,
+      deviceLabel,
       expiresAt,
     });
     const accessToken = await this.signAccessToken(user, createdSession.id);
@@ -433,6 +444,7 @@ export class AuthService {
     return {
       id: sessionRecord.id,
       isCurrent: sessionRecord.id === currentSessionId,
+      deviceLabel: sessionRecord.deviceLabel ?? null,
       createdAt: sessionRecord.createdAt.toISOString(),
       expiresAt: sessionRecord.expiresAt.toISOString(),
       revokedAt: sessionRecord.revokedAt

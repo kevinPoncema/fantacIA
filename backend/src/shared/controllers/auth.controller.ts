@@ -18,6 +18,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { LoginDto, RegisterDto, UpdateProfileDto } from '../dto/auth.dto';
+import { parseDeviceLabelFromUserAgent } from '../helpers/device-label.helper';
 import {
   AuthService,
   type PublicUserView,
@@ -57,9 +58,13 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED)
   async register(
     @Body() dto: RegisterDto,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthHttpResponse> {
-    const authResult = await this.authService.registerUser(dto);
+    const deviceLabel = parseDeviceLabelFromUserAgent(
+      request.headers['user-agent'],
+    );
+    const authResult = await this.authService.registerUser(dto, deviceLabel);
     this.attachRefreshCookie(
       response,
       authResult.refreshToken,
@@ -79,9 +84,13 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthHttpResponse> {
-    const authResult = await this.authService.loginUser(dto);
+    const deviceLabel = parseDeviceLabelFromUserAgent(
+      request.headers['user-agent'],
+    );
+    const authResult = await this.authService.loginUser(dto, deviceLabel);
     this.attachRefreshCookie(
       response,
       authResult.refreshToken,

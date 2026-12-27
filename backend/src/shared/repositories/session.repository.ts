@@ -6,6 +6,7 @@ import { Session } from '../entities/session.entity';
 export interface CreateSessionInput {
   userId: string;
   tokenHash: string;
+  deviceLabel?: string | null;
   expiresAt: Date;
 }
 
@@ -20,6 +21,7 @@ export class SessionRepository {
     const newSession = this.ormRepository.create({
       userId: input.userId,
       tokenHash: input.tokenHash,
+      deviceLabel: input.deviceLabel ?? null,
       expiresAt: input.expiresAt,
       revokedAt: null,
     });
