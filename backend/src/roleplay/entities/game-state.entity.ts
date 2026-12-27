@@ -55,6 +55,9 @@ export class GameState {
   @Column({ name: 'current_objective', type: 'text', nullable: true, default: null })
   currentObjective: string | null;
 
+  @Column({ name: 'initial_scenario', type: 'text', nullable: true, default: null })
+  initialScenario: string | null;
+
   @Column({ name: 'attributes', type: 'jsonb', default: () => `'[]'::jsonb` })
   attributes: GameStateAttribute[];
 

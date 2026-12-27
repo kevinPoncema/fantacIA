@@ -167,6 +167,7 @@ Respalda la autenticación con **Access JWT** (`Authorization: Bearer <accessTok
 | `id` | `id` | `uuid` | No | UUID v4 | PK (referenciado como `sid` en el Access JWT) | — |
 | `userId` | `user_id` | `uuid` | No | — | FK → `users.id` (`ON DELETE CASCADE`) | — |
 | `tokenHash` | `token_hash` | `text` | No | — | UNIQUE; hash del *refresh token* entregado en cookie `HttpOnly` (`rp_refresh_token`) y rotado al refrescar | — |
+| `deviceLabel` | `device_label` | `varchar(120)` | Sí | `null` | Etiqueta legible del navegador/SO derivada del `User-Agent` (sin guardar el header completo) | Dispositivo |
 | `expiresAt` | `expires_at` | `timestamptz` | No | — | Fecha de caducidad de sesión | Expira el |
 | `revokedAt` | `revoked_at` | `timestamptz` | Sí | `null` | Se establece al cerrar sesión (invalidación inmediata) | — |
 | `createdAt` | `created_at` | `timestamptz` | No | `now()` | Auditoría | Inicio de sesión |
@@ -306,6 +307,7 @@ Permite reutilizar personajes entre chats sin duplicarlos, soportar múltiples p
 | `chatId` | `chat_id` | `uuid` | No | — | PK y FK → `chats.id` (`ON DELETE CASCADE`) | — |
 | `location` | `location` | `varchar(160)` | Sí | `null` | Escena o lugar actual | Ubicación actual |
 | `currentObjective` | `current_objective` | `text` | Sí | `null` | Misión o meta activa | Objetivo actual |
+| `initialScenario` | `initial_scenario` | `text` | Sí | `null` | Premisa inicial visible de la campaña (independiente de `local_notes`) | Escenario inicial |
 | `attributes` | `attributes` | `jsonb` | No | `'[]'` | Lista híbrida; ver sección 5.2 | Atributos |
 | `inventory` | `inventory` | `jsonb` | No | `'[]'` | Lista híbrida; ver sección 5.2 | Inventario |
 | `npcNotes` | `npc_notes` | `jsonb` | No | `'[]'` | NPCs secundarios recurrentes; ver sección 5.2 | NPCs conocidos |

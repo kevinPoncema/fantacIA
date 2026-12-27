@@ -263,6 +263,7 @@ Query params opcionales comunes: `page` (default `1`), `limit` (default `20`, m√
     {
       "id": "3a1b9c8d-7e6f-4d5c-8b4a-1e2f3a4b5c6d",
       "isCurrent": true,
+      "deviceLabel": "Chrome en Linux",
       "createdAt": "2026-12-26T20:00:00.000Z",
       "expiresAt": "2027-01-02T20:00:00.000Z",
       "revokedAt": null

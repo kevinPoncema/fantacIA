@@ -25,6 +25,9 @@ export class Session {
   @Column({ name: 'token_hash', type: 'text', unique: true, select: false })
   tokenHash: string;
 
+  @Column({ name: 'device_label', type: 'varchar', length: 120, nullable: true, default: null })
+  deviceLabel: string | null;
+
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt: Date;
 
