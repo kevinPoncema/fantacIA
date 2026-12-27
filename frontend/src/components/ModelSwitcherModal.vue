@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { getDiceBiasLabel } from '@/composables/useFormatters';
+import { getDiceBiasDescription, getDiceBiasLabel } from '@/composables/useFormatters';
 import { useCatalogStore } from '@/stores/settings-catalog.store';
 import type { AiProvider, ChatDetail, DiceBiasMode } from '@/types/api.types';
 import ModelPicker from './ModelPicker.vue';
@@ -107,12 +107,12 @@ function handleSave(): void {
           <!-- Dice Bias (RPG only) -->
           <div v-if="chat.mode === 'roleplay_game'">
             <label class="block text-label-md text-on-surface-variant mb-1.5">Modo de suerte del dado</label>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 v-for="bias in BIAS_OPTIONS"
                 :key="bias"
                 type="button"
-                class="px-3 py-2 rounded-sm border text-label-md transition-colors"
+                class="px-3 py-2.5 rounded-sm border text-left transition-colors"
                 :class="
                   diceBiasMode === bias
                     ? 'border-secondary bg-secondary/15 text-secondary'
@@ -120,7 +120,10 @@ function handleSave(): void {
                 "
                 @click="diceBiasMode = bias"
               >
-                {{ getDiceBiasLabel(bias) }}
+                <p class="text-label-md font-semibold">{{ getDiceBiasLabel(bias) }}</p>
+                <p class="mt-0.5 text-[11px] leading-snug opacity-85">
+                  {{ getDiceBiasDescription(bias) }}
+                </p>
               </button>
             </div>
           </div>

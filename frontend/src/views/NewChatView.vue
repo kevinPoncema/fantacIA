@@ -7,7 +7,7 @@ import { charactersApi } from '@/api/world.api';
 import CharacterAvatar from '@/components/CharacterAvatar.vue';
 import CharacterPickerModal from '@/components/CharacterPickerModal.vue';
 import ModelPicker from '@/components/ModelPicker.vue';
-import { getDiceBiasLabel } from '@/composables/useFormatters';
+import { getDiceBiasDescription, getDiceBiasLabel } from '@/composables/useFormatters';
 import { isChatModelEntry } from '@/composables/useModelMetadata';
 import { useCatalogStore, useSettingsStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
@@ -421,20 +421,23 @@ onMounted(async () => {
 
         <div>
           <label class="block text-label-md text-on-surface-variant mb-1.5">Sesgo del dado</label>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
               v-for="bias in (['fair', 'favorable', 'epic'] as DiceBiasMode[])"
               :key="bias"
               type="button"
-              class="py-2 rounded-sm border text-label-md transition-colors"
+              class="p-3 rounded-sm border text-left transition-colors"
               :class="
                 diceBiasMode === bias
-                  ? 'border-secondary bg-secondary/20 text-secondary font-medium'
-                  : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant'
+                  ? 'border-secondary bg-secondary/15 text-secondary'
+                  : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface'
               "
               @click="diceBiasMode = bias"
             >
-              {{ getDiceBiasLabel(bias) }}
+              <p class="text-label-md font-semibold">{{ getDiceBiasLabel(bias) }}</p>
+              <p class="mt-1 text-[11px] leading-snug opacity-85">
+                {{ getDiceBiasDescription(bias) }}
+              </p>
             </button>
           </div>
         </div>

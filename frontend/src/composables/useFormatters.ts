@@ -19,6 +19,12 @@ const BIAS_LABELS: Record<DiceBiasMode, string> = {
   epic: 'Épico',
 };
 
+const BIAS_DESCRIPTIONS: Record<DiceBiasMode, string> = {
+  fair: '1 tirada estándar sin ventaja ni alivio.',
+  favorable: 'Ventaja: tira 2 dados y toma el mayor.',
+  epic: 'Ventaja y alivio automático tras fallos seguidos.',
+};
+
 const OUTCOME_LABELS: Record<DiceOutcome, string> = {
   success: 'Éxito',
   partial_success: 'Éxito parcial',
@@ -31,6 +37,10 @@ export function getSseStageLabel(stage: SseStage): string {
 
 export function getDiceBiasLabel(mode: DiceBiasMode): string {
   return BIAS_LABELS[mode] ?? mode;
+}
+
+export function getDiceBiasDescription(mode: DiceBiasMode): string {
+  return BIAS_DESCRIPTIONS[mode] ?? '';
 }
 
 export function getDiceOutcomeLabel(outcome: DiceOutcome): string {

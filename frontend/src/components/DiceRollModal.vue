@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { ApiClientError } from '@/api/http-client';
-import { getDiceBiasLabel, getDiceOutcomeLabel } from '@/composables/useFormatters';
+import { getDiceBiasDescription, getDiceBiasLabel, getDiceOutcomeLabel } from '@/composables/useFormatters';
 import { useRoleplayStore } from '@/stores/chat.store';
 import { useToastStore } from '@/stores/toast.store';
 import type { DiceBiasMode, GameAttribute, SignedDiceRollResponse } from '@/types/api.types';
@@ -77,7 +77,7 @@ function attachToNextTurn(): void {
             <div>
               <h3 class="font-headline text-headline-md text-on-surface">Tirada de dado</h3>
               <p class="text-[11px] text-on-surface-variant">
-                Azar verificable en servidor · Modo <strong class="text-secondary">{{ getDiceBiasLabel(diceBiasMode) }}</strong>
+                Modo <strong class="text-secondary">{{ getDiceBiasLabel(diceBiasMode) }}</strong>: {{ getDiceBiasDescription(diceBiasMode) }}
               </p>
             </div>
           </div>
