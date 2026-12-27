@@ -82,7 +82,9 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `InsufficientCreditsException` | `insufficient_credits` | `402` | `true` | Saldo insuficiente en el proveedor de IA. | El proveedor remoto responde HTTP `402`. |
 | `RateLimitedException` | `rate_limited` | `429` | `true` | Demasiadas solicitudes al proveedor. Intenta de nuevo en unos segundos. | El proveedor remoto responde HTTP `429`. |
 | `ProviderErrorException` | `provider_error` | `502` | `true` | El proveedor de IA devolvió un error inesperado. | Respuesta HTTP no exitosa, cuerpo vacío o fallo de red en OpenRouter/Ollama (sanitizado sin exponer claves ni cabeceras). |
-| `OllamaUnreachableException` | `ollama_unreachable` | `503` | `true` | No fue posible conectar con el servidor local de Ollama. | Fallo de red o timeout al intentar invocar inferencia contra `OLLAMA_BASE_URL`. |
+| `OllamaUnreachableException` | `ollama_unreachable` | `503` | `true` | No fue posible conectar con el servidor local de Ollama. | Fallo de red o timeout al intentar invocar inferencia o gestión contra `OLLAMA_BASE_URL`. |
+| `InvalidOllamaModelNameException` | `invalid_ollama_model_name` | `400` | `false` | El nombre del modelo de Ollama no es válido. | El identificador del modelo está vacío, supera 120 caracteres o contiene caracteres inválidos. |
+| `OllamaModelNotFoundException` | `ollama_model_not_found` | `404` | `false` | No se encontró el modelo solicitado en Ollama. | Ollama responde `404` al descargar, liberar de memoria o eliminar el modelo indicado. |
 
 ### 3.6 Personas (`shared/exceptions/persona.exceptions.ts`)
 

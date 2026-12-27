@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AiAdapterFactory } from '../adapters/ai-adapter.factory';
+import {
+  OllamaAdapter,
+  type OllamaInstalledModelsView,
+  type OllamaPullProgressChunk,
+} from '../adapters/ollama.adapter';
 import type {
   AiCompletionRequest,
   AiCompletionResult,
@@ -58,7 +63,10 @@ export interface ListModelsOptions {
 
 @Injectable()
 export class AiService {
-  constructor(private readonly adapterFactory: AiAdapterFactory) {}
+  constructor(
+    private readonly adapterFactory: AiAdapterFactory,
+    private readonly ollamaAdapter: OllamaAdapter,
+  ) {}
 
   getSupportedProviders(): AiProvider[] {
     return Object.keys(MODEL_CATALOG_REGISTRY) as AiProvider[];
@@ -185,6 +193,25 @@ export class AiService {
     }
 
     return ollamaAdapter.checkHealth();
+  }
+
+  listInstalledOllamaModels(): Promise<OllamaInstalledModelsView> {
+    return this.ollamaAdapter.listInstalledModelsDetails();
+  }
+
+  pullOllamaModelStream(
+    modelName: string,
+    abortSignal?: AbortSignal,
+  ): AsyncGenerator<OllamaPullProgressChunk> {
+    return this.ollamaAdapter.pullModelStream(modelName, abortSignal);
+  }
+
+  unloadOllamaModel(modelName: string): Promise<void> {
+    return this.ollamaAdapter.unloadModel(modelName);
+  }
+
+  deleteOllamaModel(modelName: string): Promise<void> {
+    return this.ollamaAdapter.deleteModel(modelName);
   }
 
   async *streamChat(request: AiCompletionRequest): AsyncGenerator<AiStreamChunk> {

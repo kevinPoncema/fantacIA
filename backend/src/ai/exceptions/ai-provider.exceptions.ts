@@ -89,3 +89,25 @@ export class OllamaUnreachableException extends DomainException {
     });
   }
 }
+
+export class InvalidOllamaModelNameException extends DomainException {
+  constructor() {
+    super({
+      code: 'invalid_ollama_model_name',
+      httpStatus: HttpStatus.BAD_REQUEST,
+      userMessage: 'El nombre del modelo de Ollama no es válido.',
+      retryable: false,
+    });
+  }
+}
+
+export class OllamaModelNotFoundException extends DomainException {
+  constructor() {
+    super({
+      code: 'ollama_model_not_found',
+      httpStatus: HttpStatus.NOT_FOUND,
+      userMessage: 'No se encontró el modelo solicitado en Ollama.',
+      retryable: false,
+    });
+  }
+}

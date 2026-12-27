@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { ApiClientError } from '@/api/http-client';
 import { backupApi } from '@/api/media-backup.api';
+import OllamaManagerPanel from '@/components/OllamaManagerPanel.vue';
 import {
   enrichModelsForProvider,
   sortEnrichedModels,
@@ -21,10 +22,9 @@ const profileAvatarUrl = ref('');
 const isSavingProfile = ref(false);
 
 const openrouterKeyDraft = ref('');
-const openrouterPreferredModel = ref('mimo-v2-6-flash');
+const openrouterPreferredModel = ref('deepseek-flash-latest');
 const ollamaPreferredModel = ref('qwen-9b-local');
 const isSavingOpenRouter = ref(false);
-const isCheckingOllama = ref(false);
 const includeInvalidatedInExport = ref(false);
 const lastImportSummary = ref<BackupImportResponse | null>(null);
 const isImporting = ref(false);
@@ -45,9 +45,6 @@ const openrouterPaidModels = computed(() =>
     openrouterEnrichedModels.value.filter((model) => !model.guidance.isFree),
     'intelligence',
   ),
-);
-const ollamaModels = computed(() =>
-  enrichModelsForProvider('ollama', catalogStore.getActiveModels('ollama')),
 );
 
 async function handleSaveProfile(): Promise<void> {
@@ -116,22 +113,6 @@ async function handleSaveOllama(): Promise<void> {
     toastStore.success('Preferencias de Ollama actualizadas.');
   } catch (error) {
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo guardar.');
-  }
-}
-
-async function handleCheckOllama(): Promise<void> {
-  isCheckingOllama.value = true;
-  try {
-    const health = await catalogStore.checkOllamaHealth();
-    toastStore[health.isReachable ? 'success' : 'warning'](
-      health.isReachable
-        ? `Ollama disponible (${health.installedModelIds.length} modelos detectados).`
-        : 'Ollama local no responde en este momento.',
-    );
-  } catch {
-    toastStore.error('Error al verificar Ollama.');
-  } finally {
-    isCheckingOllama.value = false;
   }
 }
 
@@ -318,63 +299,11 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- Ollama Card (shown only when Ollama is active with installed models) -->
-    <section
-      v-if="ollamaModels.length > 0"
-      class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex flex-col gap-4"
-    >
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <h2 class="font-headline text-headline-md text-on-surface">Ollama (Local)</h2>
-          <p class="text-body-sm text-on-surface-variant">Inferencia privada en tu equipo sin clave ni costo por token.</p>
-        </div>
-        <button
-          type="button"
-          class="px-3 py-1.5 rounded-sm border border-outline-variant bg-surface-container-high text-label-sm text-on-surface hover:bg-surface-bright shrink-0"
-          :disabled="isCheckingOllama"
-          @click="handleCheckOllama"
-        >
-          {{ isCheckingOllama ? 'Comprobando...' : 'Verificar estado' }}
-        </button>
-      </div>
-
-      <div
-        v-if="catalogStore.ollamaHealth"
-        class="rounded-sm border px-3 py-2 text-body-sm"
-        :class="
-          catalogStore.ollamaHealth.isReachable
-            ? 'border-tertiary/30 bg-tertiary/10 text-tertiary'
-            : 'border-warning/30 bg-warning/10 text-warning'
-        "
-      >
-        {{
-          catalogStore.ollamaHealth.isReachable
-            ? `En línea · Modelos: ${catalogStore.ollamaHealth.installedModelIds.join(', ') || 'ninguno'}`
-            : 'No accesible desde el servidor backend.'
-        }}
-      </div>
-
-      <div class="flex flex-col sm:flex-row gap-3 sm:items-end">
-        <div class="flex-1">
-          <label class="block text-label-md text-on-surface-variant mb-1">Modelo local preferido</label>
-          <select
-            v-model="ollamaPreferredModel"
-            class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
-          >
-            <option v-for="model in ollamaModels" :key="model.modelKey" :value="model.modelKey">
-              {{ model.displayName }}
-            </option>
-          </select>
-        </div>
-        <button
-          type="button"
-          class="px-4 py-2 rounded-sm border border-outline-variant bg-surface-container-high hover:bg-surface-bright text-label-md text-on-surface"
-          @click="handleSaveOllama"
-        >
-          Guardar preferencia
-        </button>
-      </div>
-    </section>
+    <!-- Ollama Local Model Manager (always accessible in Settings) -->
+    <OllamaManagerPanel
+      v-model:preferred-model="ollamaPreferredModel"
+      @save-preference="handleSaveOllama"
+    />
 
     <!-- Environment Flags -->
     <section class="rounded-lg border border-outline-variant bg-surface-container p-5 flex items-center justify-between gap-4">

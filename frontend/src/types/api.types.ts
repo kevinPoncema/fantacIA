@@ -120,6 +120,33 @@ export interface OllamaHealthResponse {
   checkedAt: string;
 }
 
+export interface OllamaInstalledModel {
+  modelName: string;
+  sizeBytes: number;
+  parameterSize: string | null;
+  quantizationLevel: string | null;
+  family: string | null;
+  modifiedAt: string | null;
+  isLoaded: boolean;
+  sizeVramBytes: number;
+}
+
+export interface OllamaInstalledModelsResponse {
+  provider: 'ollama';
+  isReachable: boolean;
+  checkedAt: string;
+  models: OllamaInstalledModel[];
+}
+
+export interface OllamaPullProgressEvent {
+  status: string;
+  digest: string | null;
+  totalBytes: number | null;
+  completedBytes: number | null;
+  percent: number | null;
+  isDone: boolean;
+}
+
 export interface PersonaRecord {
   id: string;
   name: string;

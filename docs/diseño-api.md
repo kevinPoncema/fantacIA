@@ -109,6 +109,10 @@ Query params opcionales comunes: `page` (default `1`), `limit` (default `20`, m�
 | **AI** | `GET` | `/api/ai/catalog` | Sí | Diccionarios de proveedores, modelos y estilos de imagen |
 | **AI** | `GET` | `/api/ai/providers/:provider/models` | Sí | Listar modelos de un proveedor |
 | **AI** | `GET` | `/api/ai/providers/ollama/health` | Sí | Verificar disponibilidad de Ollama local |
+| **AI** | `GET` | `/api/ai/providers/ollama/models/installed` | Sí | Listar modelos instalados en Ollama con detalles y estado en RAM (`/api/tags` + `/api/ps`) |
+| **AI** | `POST` | `/api/ai/providers/ollama/models/pull/stream` | Sí | Descargar un modelo de Ollama con progreso SSE en tiempo real (`/api/pull`) |
+| **AI** | `POST` | `/api/ai/providers/ollama/models/unload` | Sí | Liberar de memoria RAM un modelo cargado (`keep_alive: 0`) |
+| **AI** | `DELETE` | `/api/ai/providers/ollama/models/:modelName` | Sí | Eliminar un modelo instalado en Ollama (`/api/delete`) |
 | **Personas** | `GET` | `/api/personas` | Sí | Listar perfiles `Persona` del usuario |
 | **Personas** | `POST` | `/api/personas` | Sí | Crear perfil `Persona` |
 | **Personas** | `GET` | `/api/personas/:personaId` | Sí | Obtener detalle de una `Persona` |
