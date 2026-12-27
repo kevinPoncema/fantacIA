@@ -218,6 +218,7 @@ onMounted(loadWorkspace);
               @retry="stream.retryLastTurn(chatId)"
               @regenerate="stream.regenerateLastTurn(chatId)"
               @continue="stream.continueLastTurn(chatId)"
+              @continue-story="stream.sendNewTurn(chatId, 'Continúa la historia desde exactamente donde quedó.')"
             />
           </TransitionGroup>
 
@@ -259,6 +260,9 @@ onMounted(loadWorkspace);
           <StreamStatusBar
             :is-streaming="stream.isStreaming.value"
             :stage="stream.currentStage.value"
+            :retry-attempt="stream.autoRetryAttempt.value"
+            :max-retries="stream.maxAutoRetries"
+            :custom-text="stream.customStatusText.value"
             @cancel="stream.cancelStream"
           />
 

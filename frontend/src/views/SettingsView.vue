@@ -3,10 +3,12 @@ import { computed, onMounted, ref } from 'vue';
 import { ApiClientError } from '@/api/http-client';
 import { backupApi } from '@/api/media-backup.api';
 import OllamaManagerPanel from '@/components/OllamaManagerPanel.vue';
+import { useClientPreferences } from '@/composables/useClientPreferences';
 import {
   enrichModelsForProvider,
   sortEnrichedModels,
 } from '@/composables/useModelMetadata';
+import { useTextToSpeech } from '@/composables/useTextToSpeech';
 import { useAuthStore } from '@/stores/auth.store';
 import { useCatalogStore, useSettingsStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
@@ -16,6 +18,8 @@ const authStore = useAuthStore();
 const settingsStore = useSettingsStore();
 const catalogStore = useCatalogStore();
 const toastStore = useToastStore();
+const { preferences } = useClientPreferences();
+const tts = useTextToSpeech({ stopOnUnmount: true });
 
 const profileUsername = ref('');
 const profileAvatarUrl = ref('');
@@ -304,6 +308,116 @@ onMounted(async () => {
       v-model:preferred-model="ollamaPreferredModel"
       @save-preference="handleSaveOllama"
     />
+
+    <!-- Automatic Model Fallback -->
+    <section class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex items-start justify-between gap-4">
+      <div class="min-w-0">
+        <h2 class="font-headline text-headline-md text-on-surface">
+          Cambio automático de modelo ante fallos
+        </h2>
+        <p class="mt-1 text-body-sm text-on-surface-variant leading-relaxed">
+          Si el modelo actual falla tras los 3 reintentos automáticos, cambia hasta <strong>2 veces</strong> a otro modelo activo del mismo proveedor sin duplicar tu mensaje.
+        </p>
+      </div>
+      <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1" aria-label="Activar cambio automático de modelo">
+        <input
+          v-model="preferences.autoSwitchModelOnFailure"
+          type="checkbox"
+          class="sr-only peer"
+        />
+        <div class="w-11 h-6 bg-surface-container-highest border border-outline-variant rounded-full peer peer-checked:bg-primary transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:after:translate-x-5" />
+      </label>
+    </section>
+
+    <!-- Local Voice Reading (Web Speech API) -->
+    <section class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex flex-col gap-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="font-headline text-headline-md text-on-surface">
+            Lectura en voz alta (local)
+          </h2>
+          <p class="mt-1 text-body-sm text-on-surface-variant">
+            Usa las voces nativas de tu navegador. Funciona sin conexión a APIs externas y consume <strong>$0 créditos</strong>.
+          </p>
+        </div>
+        <span
+          class="px-2.5 py-1 rounded-full text-[11px] font-medium border shrink-0"
+          :class="
+            tts.isSupported.value
+              ? 'border-tertiary/40 bg-tertiary/15 text-tertiary'
+              : 'border-warning/40 bg-warning/10 text-warning'
+          "
+        >
+          {{ tts.isSupported.value ? 'Disponible' : 'No soportado' }}
+        </span>
+      </div>
+
+      <template v-if="tts.isSupported.value">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-label-md text-on-surface-variant mb-1">Voz de lectura</label>
+            <select
+              v-model="preferences.ttsVoiceUri"
+              class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
+            >
+              <option value="">Automática (voz natural en español)</option>
+              <optgroup label="Voces femeninas">
+                <option
+                  v-for="voice in tts.curatedFemaleVoices.value"
+                  :key="voice.voiceUri"
+                  :value="voice.voiceUri"
+                >
+                  {{ voice.displayLabel }}
+                </option>
+              </optgroup>
+              <optgroup label="Voces masculinas">
+                <option
+                  v-for="voice in tts.curatedMaleVoices.value"
+                  :key="voice.voiceUri"
+                  :value="voice.voiceUri"
+                >
+                  {{ voice.displayLabel }}
+                </option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-label-md text-on-surface-variant mb-1">
+              Velocidad: <strong class="font-mono text-on-surface">{{ preferences.ttsRate.toFixed(2) }}x</strong>
+            </label>
+            <input
+              v-model.number="preferences.ttsRate"
+              type="range"
+              min="0.75"
+              max="1.35"
+              step="0.05"
+              class="w-full accent-primary mt-2"
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button
+            v-if="tts.isSpeaking.value"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-error/40 text-error hover:bg-error/10 text-label-md"
+            @click="tts.stop()"
+          >
+            <span class="material-symbols-outlined text-[18px]">stop_circle</span>
+            Detener prueba
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm border border-outline-variant bg-surface-container-high hover:bg-surface-bright text-label-md text-on-surface"
+            @click="tts.previewVoice(preferences.ttsVoiceUri)"
+          >
+            <span class="material-symbols-outlined text-[18px]">volume_up</span>
+            Probar voz
+          </button>
+        </div>
+      </template>
+    </section>
 
     <!-- Environment Flags -->
     <section class="rounded-lg border border-outline-variant bg-surface-container p-5 flex items-center justify-between gap-4">

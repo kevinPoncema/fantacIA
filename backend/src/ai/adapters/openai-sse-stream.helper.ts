@@ -118,7 +118,7 @@ function extractDoneChunk(payload: OpenAiSsePayload): AiStreamChunk | null {
 
   return {
     type: 'done',
-    finishReason: rawFinishReason === 'length' ? 'length' : 'stop',
+    finishReason: rawFinishReason === 'stop' ? 'stop' : 'length',
   };
 }
 
@@ -159,9 +159,10 @@ function parseLinesBatch(
 }
 
 function buildFinalDoneChunk(abortSignal?: AbortSignal): AiStreamChunk {
+  // Si el stream cerró sin finish_reason explícito, se marca como incompleto para ofrecer "Continuar".
   return {
     type: 'done',
-    finishReason: abortSignal?.aborted ? 'aborted' : 'stop',
+    finishReason: abortSignal?.aborted ? 'aborted' : 'length',
   };
 }
 

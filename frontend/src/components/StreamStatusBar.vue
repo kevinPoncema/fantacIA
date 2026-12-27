@@ -3,18 +3,34 @@ import { computed } from 'vue';
 import { getSseStageLabel } from '@/composables/useFormatters';
 import type { SseStage } from '@/types/api.types';
 
-const props = defineProps<{
-  stage: SseStage | null;
-  isStreaming: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    stage: SseStage | null;
+    isStreaming: boolean;
+    retryAttempt?: number;
+    maxRetries?: number;
+    customText?: string | null;
+  }>(),
+  {
+    retryAttempt: 0,
+    maxRetries: 3,
+    customText: null,
+  },
+);
 
 const emit = defineEmits<{
   cancel: [];
 }>();
 
-const statusLabel = computed(() =>
-  props.stage ? getSseStageLabel(props.stage) : 'Escribiendo respuesta...',
-);
+const statusLabel = computed(() => {
+  if (props.customText) {
+    return props.customText;
+  }
+  if (props.retryAttempt > 0) {
+    return `Reintentando con el modelo (${props.retryAttempt}/${props.maxRetries})...`;
+  }
+  return props.stage ? getSseStageLabel(props.stage) : 'Escribiendo respuesta...';
+});
 </script>
 
 <template>

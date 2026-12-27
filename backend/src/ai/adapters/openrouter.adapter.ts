@@ -153,7 +153,6 @@ export class OpenRouterAdapter implements AiProviderAdapter {
     const decryptedApiKey = this.assertDecryptedApiKey(request.decryptedApiKey);
     const requestHeaders = this.buildHeaders(decryptedApiKey);
     const requestBody = buildOpenAiChatRequestBody(request, shouldStream, {
-      provider: { sort: 'price' },
       reasoning: { enabled: false },
     });
 

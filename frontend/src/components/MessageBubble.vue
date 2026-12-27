@@ -6,6 +6,7 @@ import {
   getDiceOutcomeLabel,
   parseNarrativeSegments,
 } from '@/composables/useFormatters';
+import { useTextToSpeech } from '@/composables/useTextToSpeech';
 import type { ChatCharacterSummary, MessageRecord } from '@/types/api.types';
 import CharacterAvatar from './CharacterAvatar.vue';
 
@@ -35,11 +36,16 @@ const emit = defineEmits<{
   edit: [content: string];
   regenerate: [];
   continue: [];
+  continueStory: [];
   retry: [];
 }>();
 
 const isEditing = ref(false);
 const draftEditContent = ref('');
+const tts = useTextToSpeech();
+const isReadingThisMessage = computed(
+  () => tts.isSpeaking.value && tts.speakingMessageId.value === props.message.id,
+);
 
 watch(
   () => props.message.content,
@@ -217,6 +223,24 @@ function submitEdit(): void {
         </button>
 
         <button
+          v-if="!isUser && tts.isSupported.value && !isFailed && message.content.trim().length > 0"
+          type="button"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-sans transition-colors"
+          :class="
+            isReadingThisMessage
+              ? 'text-tertiary bg-tertiary/15 border border-tertiary/40'
+              : 'hover:text-on-surface hover:bg-surface-container-high'
+          "
+          :aria-label="isReadingThisMessage ? 'Detener lectura en voz alta' : 'Escuchar mensaje en voz alta'"
+          @click="tts.toggleSpeakMessage(message.id, message.content)"
+        >
+          <span class="material-symbols-outlined text-[14px]">
+            {{ isReadingThisMessage ? 'stop_circle' : 'volume_up' }}
+          </span>
+          {{ isReadingThisMessage ? 'Detener' : 'Escuchar' }}
+        </button>
+
+        <button
           v-if="!isUser && isLastAssistantMessage && isIncomplete && !isStreaming"
           type="button"
           class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-sans text-warning border border-warning/30 bg-warning/10 hover:bg-warning/20 transition-colors"
@@ -224,6 +248,16 @@ function submitEdit(): void {
         >
           <span class="material-symbols-outlined text-[14px]">play_arrow</span>
           Continuar
+        </button>
+
+        <button
+          v-if="!isUser && isLastAssistantMessage && !isIncomplete && !isFailed && !isStreaming"
+          type="button"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-sans text-primary border border-primary/30 bg-primary/10 hover:bg-primary/20 transition-colors"
+          @click="emit('continueStory')"
+        >
+          <span class="material-symbols-outlined text-[14px]">fast_forward</span>
+          Continuar historia
         </button>
 
         <button
