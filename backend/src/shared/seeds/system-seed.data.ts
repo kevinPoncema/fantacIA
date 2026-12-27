@@ -72,7 +72,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Gandalf&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://upload.wikimedia.org/wikipedia/commons/e/ea/GANDALF.jpg',
     tagSlugs: ['high-fantasy', 'magic', 'adventure', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -105,7 +105,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Geralt&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://upload.wikimedia.org/wikipedia/commons/8/87/Geralt.jpg',
     tagSlugs: ['dark-fantasy', 'hunter', 'combat', 'magic'],
     lorebookEntries: [
       {
@@ -171,7 +171,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Jon%20Snow&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://static.wikia.nocookie.net/gameofthrones/images/d/d0/JonSnow8x06.PNG',
     tagSlugs: ['dark-fantasy', 'intrigue', 'combat', 'epic-fantasy'],
     lorebookEntries: [
       {
@@ -237,7 +237,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Frieren&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://static.wikia.nocookie.net/frieren/images/3/35/Frieren_anime_profile.png',
     tagSlugs: ['high-fantasy', 'magic', 'adventure', 'exploration'],
     lorebookEntries: [
       {
@@ -303,7 +303,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Zelda&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://static.wikia.nocookie.net/zelda_gamepedia_en/images/c/c9/TotK_Princess_Zelda_Artwork.png',
     tagSlugs: ['high-fantasy', 'exploration', 'magic', 'roleplay-game'],
     lorebookEntries: [
       {
@@ -336,7 +336,7 @@ export const SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Jaina&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://static.wikia.nocookie.net/moon-guard/images/8/8b/Jaina_Proudmoore_of_Kul_Tiras.jpg/revision/latest/scale-to-width-down/300?cb=20180725214209',
     tagSlugs: ['epic-fantasy', 'magic', 'maritime', 'intrigue'],
     lorebookEntries: [
       {

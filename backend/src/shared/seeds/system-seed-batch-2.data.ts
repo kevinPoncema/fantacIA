@@ -123,7 +123,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Edward%20Elric&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://static.wikia.nocookie.net/fma/images/b/b4/EdwardManga.png/revision/latest/smart/width/250/height/250?cb=20250220063707',
     tagSlugs: ['alchemy', 'steampunk', 'adventure', 'mystery'],
     lorebookEntries: [
       {
@@ -288,7 +288,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Hermione&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://upload.wikimedia.org/wikipedia/commons/3/34/Hermione_Granger.jpg',
     tagSlugs: ['magic', 'academy', 'mystery', 'adventure'],
     lorebookEntries: [
       {
@@ -387,7 +387,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Ranni&backgroundColor=1c1918&backgroundType=solid&size=512',
+    avatarReference: 'https://static.wikia.nocookie.net/eldenring/images/3/36/ER_Ranni_%28square_portrait%29.png',
     tagSlugs: ['dark-fantasy', 'magic', 'exploration', 'roleplay-game'],
     lorebookEntries: [
       {
