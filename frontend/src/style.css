@@ -2,6 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* transitions.dev: button-press-and-hover */
+  --press-hover-in: 120ms;
+  --press-hover-out: 200ms;
+  --press-dur: 80ms;
+  --press-release: 150ms;
+  --press-scale: 0.97;
+  --press-icon-scale: 0.94;
+  --press-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* transitions.dev: modal-open-close */
+  --modal-open-dur: 250ms;
+  --modal-close-dur: 150ms;
+  --modal-scale: 0.96;
+  --modal-scale-close: 0.96;
+  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* transitions.dev: toast-open-close */
+  --toast-open: 350ms;
+  --toast-close: 250ms;
+  --toast-distance: 16px;
+  --toast-blur: 2px;
+  --toast-scale: 0.97;
+  --toast-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* transitions.dev: shimmer-text (tuned for dark mode) */
+  --shimmer-dur: 2000ms;
+  --shimmer-base: #9b928a;
+  --shimmer-highlight: #f2ede6;
+  --shimmer-band: 400%;
+  --shimmer-ease: linear;
+
+  /* transitions.dev: drawer & list row */
+  --drawer-open-dur: 260ms;
+  --drawer-close-dur: 180ms;
+  --msg-enter-dur: 220ms;
+  --page-fade-dur: 180ms;
+}
+
 @layer base {
   html,
   body {
@@ -9,6 +48,21 @@
     background-color: #0f0e0e;
     color: #f2ede6;
     min-height: 100%;
+  }
+
+  /* Tactile press feedback across all interactive buttons (transitions.dev) */
+  button:not(:disabled) {
+    transition:
+      scale var(--press-release) var(--press-ease),
+      background-color var(--press-hover-out) ease,
+      border-color var(--press-hover-out) ease,
+      color var(--press-hover-out) ease,
+      opacity var(--press-hover-out) ease;
+  }
+
+  button:not(:disabled):active {
+    scale: var(--press-scale);
+    transition-duration: var(--press-dur), var(--press-hover-in), var(--press-hover-in), var(--press-hover-in), var(--press-hover-in);
   }
 
   /* Custom subtle dark scrollbar */
@@ -77,4 +131,172 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* --- transitions.dev recipes --- */
+
+/* shimmer-text */
+.t-shimmer {
+  position: relative;
+  display: inline-block;
+  color: var(--shimmer-base);
+}
+.t-shimmer::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 40%,
+    var(--shimmer-highlight) 50%,
+    transparent 60%,
+    transparent 100%
+  );
+  background-size: var(--shimmer-band) 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: t-shimmer var(--shimmer-dur) var(--shimmer-ease) infinite;
+}
+@keyframes t-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+/* modal-open-close (for Vue <Transition name="modal">) */
+.modal-enter-active {
+  transition: opacity var(--modal-open-dur) var(--modal-ease);
+}
+.modal-leave-active {
+  transition: opacity var(--modal-close-dur) var(--modal-ease);
+}
+.modal-enter-from,
+.modal-leave-to {
+  opacity: 0;
+}
+.modal-enter-active .modal-surface {
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease);
+  transform-origin: center;
+}
+.modal-leave-active .modal-surface {
+  transition:
+    transform var(--modal-close-dur) var(--modal-ease),
+    opacity var(--modal-close-dur) var(--modal-ease);
+  transform-origin: center;
+}
+.modal-enter-from .modal-surface,
+.modal-leave-to .modal-surface {
+  transform: scale(var(--modal-scale));
+  opacity: 0;
+}
+
+/* drawer-sheet (for side panels) */
+.drawer-right-enter-active {
+  transition:
+    transform var(--drawer-open-dur) var(--modal-ease),
+    opacity var(--drawer-open-dur) var(--modal-ease);
+}
+.drawer-right-leave-active {
+  transition:
+    transform var(--drawer-close-dur) var(--modal-ease),
+    opacity var(--drawer-close-dur) var(--modal-ease);
+}
+.drawer-right-enter-from,
+.drawer-right-leave-to {
+  transform: translateX(24px);
+  opacity: 0;
+}
+
+/* Subtle route view transition */
+.page-fade-enter-active {
+  transition:
+    opacity var(--page-fade-dur) var(--press-ease),
+    transform var(--page-fade-dur) var(--press-ease);
+}
+.page-fade-leave-active {
+  transition: opacity 120ms ease-out;
+}
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.page-fade-leave-to {
+  opacity: 0;
+}
+
+/* list-row-enter-and-exit (chat & roleplay messages) */
+.msg-enter-active {
+  transition:
+    opacity var(--msg-enter-dur) var(--press-ease),
+    transform var(--msg-enter-dur) var(--press-ease);
+}
+.msg-enter-from {
+  opacity: 0;
+  transform: translateY(10px) scale(0.99);
+}
+
+/* Card hover elevation (only on fine pointers so mobile never sticks) */
+.t-card {
+  transition:
+    transform 160ms var(--press-ease),
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* Soft collapse for streaming status bar */
+.bar-slide-enter-active {
+  transition:
+    opacity 200ms var(--press-ease),
+    transform 200ms var(--press-ease);
+}
+.bar-slide-leave-active {
+  transition:
+    opacity 140ms ease-out,
+    transform 140ms ease-out;
+}
+.bar-slide-enter-from,
+.bar-slide-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+/* Respect OS reduced motion preference (required by transitions.dev) */
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active {
+    scale: none;
+  }
+  .t-shimmer::before,
+  .animate-dice-tumble {
+    animation: none !important;
+  }
+  .modal-enter-active,
+  .modal-leave-active,
+  .modal-enter-active .modal-surface,
+  .modal-leave-active .modal-surface,
+  .drawer-right-enter-active,
+  .drawer-right-leave-active,
+  .page-fade-enter-active,
+  .page-fade-leave-active,
+  .msg-enter-active,
+  .bar-slide-enter-active,
+  .bar-slide-leave-active,
+  .t-card {
+    transition: none !important;
+    transform: none !important;
+  }
 }

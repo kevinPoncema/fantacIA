@@ -26,6 +26,7 @@ const chatId = computed(() => String(route.params.chatId));
 const chat = computed(() => chatsStore.activeChat);
 
 const messageDraft = ref('');
+const composerInput = ref<HTMLTextAreaElement | null>(null);
 const messagesContainer = ref<HTMLElement | null>(null);
 const isSidePanelOpen = ref(false);
 const activePanelTab = ref<'scene' | 'usage' | 'memory'>('scene');
@@ -74,6 +75,17 @@ async function scrollToBottom(): Promise<void> {
     messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
   }
 }
+
+function resizeComposer(): void {
+  const textarea = composerInput.value;
+  if (!textarea) return;
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight}px`;
+}
+
+watch(messageDraft, () => {
+  void nextTick(resizeComposer);
+});
 
 watch(
   () => [chatsStore.messages.length, stream.draftContent.value],
@@ -191,21 +203,23 @@ onMounted(loadWorkspace);
       <!-- Messages -->
       <div ref="messagesContainer" class="flex-1 overflow-y-auto px-3 sm:px-6 py-5">
         <div class="max-w-3xl mx-auto flex flex-col gap-5">
-          <MessageBubble
-            v-for="message in chatsStore.messages"
-            :key="message.id"
-            :message="message"
-            :speaker="findSpeaker(message.chatCharacterId)"
-            :is-last-user-message="message.id === lastUserMessageId"
-            :is-last-assistant-message="message.id === lastAssistantMessageId"
-            :can-retry="message.id === lastUserMessageId && canRetryLastUser"
-            :can-regenerate="message.id === lastAssistantMessageId && hasPrecedingUserMessage"
-            :is-streaming="stream.isStreaming.value"
-            @edit="handleEditLastUser"
-            @retry="stream.retryLastTurn(chatId)"
-            @regenerate="stream.regenerateLastTurn(chatId)"
-            @continue="stream.continueLastTurn(chatId)"
-          />
+          <TransitionGroup name="msg" tag="div" class="flex flex-col gap-5">
+            <MessageBubble
+              v-for="message in chatsStore.messages"
+              :key="message.id"
+              :message="message"
+              :speaker="findSpeaker(message.chatCharacterId)"
+              :is-last-user-message="message.id === lastUserMessageId"
+              :is-last-assistant-message="message.id === lastAssistantMessageId"
+              :can-retry="message.id === lastUserMessageId && canRetryLastUser"
+              :can-regenerate="message.id === lastAssistantMessageId && hasPrecedingUserMessage"
+              :is-streaming="stream.isStreaming.value"
+              @edit="handleEditLastUser"
+              @retry="stream.retryLastTurn(chatId)"
+              @regenerate="stream.regenerateLastTurn(chatId)"
+              @continue="stream.continueLastTurn(chatId)"
+            />
+          </TransitionGroup>
 
           <!-- Live Draft Bubble -->
           <div v-if="stream.isStreaming.value && stream.draftContent.value" class="flex gap-3 items-start">
@@ -250,10 +264,11 @@ onMounted(loadWorkspace);
 
           <form class="flex items-end gap-2" @submit.prevent="handleSend">
             <textarea
+              ref="composerInput"
               v-model="messageDraft"
-              rows="2"
+              rows="3"
               placeholder="Escribe tu mensaje o *acción entre asteriscos*..."
-              class="flex-1 rounded-md border border-outline-variant bg-surface-container px-3.5 py-2.5 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary resize-none max-h-36"
+              class="flex-1 min-h-[84px] max-h-[40vh] sm:max-h-60 overflow-y-auto rounded-md border border-outline-variant bg-surface-container px-3.5 py-2.5 text-body-md leading-relaxed text-on-surface placeholder:text-outline focus:outline-none focus:border-primary resize-none"
               @keydown.enter.exact.prevent="handleSend"
             />
             <button
@@ -270,10 +285,11 @@ onMounted(loadWorkspace);
     </div>
 
     <!-- Collapsible Right Side Panel (Drawer on mobile) -->
-    <aside
-      v-if="isSidePanelOpen"
-      class="fixed inset-y-0 right-0 z-40 w-[86vw] max-w-[330px] lg:static lg:w-[320px] bg-surface-container-lowest border-l border-outline-variant flex flex-col shadow-2xl lg:shadow-none"
-    >
+    <Transition name="drawer-right">
+      <aside
+        v-if="isSidePanelOpen"
+        class="fixed inset-y-0 right-0 z-40 w-[86vw] max-w-[330px] lg:static lg:w-[320px] bg-surface-container-lowest border-l border-outline-variant flex flex-col shadow-2xl lg:shadow-none"
+      >
       <div class="h-14 px-3 border-b border-outline-variant flex items-center justify-between gap-2">
         <div class="flex items-center gap-1">
           <button
@@ -351,6 +367,7 @@ onMounted(loadWorkspace);
         </div>
       </div>
     </aside>
+    </Transition>
 
     <ModelSwitcherModal
       :open="showModelModal"

@@ -37,7 +37,7 @@ const ICON_MAP = {
 
 <template>
   <Teleport to="body">
-    <Transition name="fade">
+    <Transition name="modal">
       <div
         v-if="open"
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
@@ -45,7 +45,7 @@ const ICON_MAP = {
         aria-modal="true"
         @click.self="emit('cancel')"
       >
-        <div class="w-full max-w-md rounded-lg border border-outline-variant bg-surface-container shadow-2xl p-6">
+        <div class="modal-surface w-full max-w-md rounded-lg border border-outline-variant bg-surface-container shadow-2xl p-6">
           <div class="flex items-start gap-3.5">
             <div
               class="w-10 h-10 rounded-md border flex items-center justify-center shrink-0"
@@ -90,14 +90,3 @@ const ICON_MAP = {
     </Transition>
   </Teleport>
 </template>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 160ms ease-out;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

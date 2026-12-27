@@ -95,14 +95,15 @@ function handleToggle(character: CharacterRecord): void {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="open"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      @click.self="emit('close')"
-    >
-      <div class="w-full max-w-2xl rounded-lg border border-outline-variant bg-surface-container shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+    <Transition name="modal">
+      <div
+        v-if="open"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        @click.self="emit('close')"
+      >
+        <div class="modal-surface w-full max-w-2xl rounded-lg border border-outline-variant bg-surface-container shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <!-- Header -->
         <header class="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-3 shrink-0">
           <div>
@@ -260,5 +261,6 @@ function handleToggle(character: CharacterRecord): void {
         </footer>
       </div>
     </div>
+    </Transition>
   </Teleport>
 </template>

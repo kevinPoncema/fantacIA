@@ -53,13 +53,36 @@ const KIND_ICONS: Record<ToastKind, { name: string; colorClass: string }> = {
 </template>
 
 <style scoped>
-.toast-enter-active,
+/* transitions.dev: toast-open-close */
+.toast-enter-active {
+  transition:
+    opacity var(--toast-open) var(--toast-ease),
+    transform var(--toast-open) var(--toast-ease),
+    filter var(--toast-open) var(--toast-ease);
+  will-change: transform, opacity, filter;
+}
 .toast-leave-active {
-  transition: all 200ms cubic-bezier(0.2, 0, 0, 1);
+  transition:
+    opacity var(--toast-close) var(--toast-ease),
+    transform var(--toast-close) var(--toast-ease),
+    filter var(--toast-close) var(--toast-ease);
+  will-change: transform, opacity, filter;
 }
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translateY(-8px) scale(0.98);
+  transform: translateY(var(--toast-distance)) scale(var(--toast-scale));
+  filter: blur(var(--toast-blur));
+}
+.toast-move {
+  transition: transform var(--toast-close) var(--toast-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active,
+  .toast-leave-active,
+  .toast-move {
+    transition: none !important;
+  }
 }
 </style>

@@ -217,7 +217,7 @@ onMounted(() => {
             v-for="character in myCharactersInList"
             :key="character.id"
             :to="`/characters/${character.id}`"
-            class="group rounded-lg border border-secondary/35 bg-surface-container hover:border-secondary hover:bg-surface-container-high transition-all overflow-hidden flex flex-col"
+            class="t-card group rounded-lg border border-secondary/35 bg-surface-container hover:border-secondary hover:bg-surface-container-high overflow-hidden flex flex-col"
           >
             <div class="p-4 flex items-start gap-3">
               <CharacterAvatar
@@ -287,7 +287,7 @@ onMounted(() => {
             v-for="character in communityCharactersInList"
             :key="character.id"
             :to="`/characters/${character.id}`"
-            class="group rounded-lg border border-outline-variant bg-surface-container hover:border-outline-focus hover:bg-surface-container-high transition-all overflow-hidden flex flex-col"
+            class="t-card group rounded-lg border border-outline-variant bg-surface-container hover:border-outline-focus hover:bg-surface-container-high overflow-hidden flex flex-col"
           >
             <div class="p-4 flex items-start gap-3">
               <CharacterAvatar

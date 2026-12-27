@@ -30,6 +30,7 @@ const chatId = computed(() => String(route.params.chatId));
 const chat = computed(() => chatsStore.activeChat);
 
 const messageDraft = ref('');
+const composerInput = ref<HTMLTextAreaElement | null>(null);
 const messagesContainer = ref<HTMLElement | null>(null);
 const isSidePanelOpen = ref(true);
 const activePanelTab = ref<'state' | 'scene' | 'usage' | 'memory'>('state');
@@ -83,6 +84,17 @@ async function scrollToBottom(): Promise<void> {
     messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
   }
 }
+
+function resizeComposer(): void {
+  const textarea = composerInput.value;
+  if (!textarea) return;
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight}px`;
+}
+
+watch(messageDraft, () => {
+  void nextTick(resizeComposer);
+});
 
 watch(
   () => [chatsStore.messages.length, stream.draftContent.value],
@@ -274,22 +286,24 @@ onUnmounted(() => {
             </p>
           </section>
 
-          <MessageBubble
-            v-for="message in chatsStore.messages"
-            :key="message.id"
-            :message="message"
-            :speaker="findSpeaker(message.chatCharacterId)"
-            :is-last-user-message="message.id === lastUserMessageId"
-            :is-last-assistant-message="message.id === lastAssistantMessageId"
-            :can-retry="message.id === lastUserMessageId && canRetryLastUser"
-            :can-regenerate="message.id === lastAssistantMessageId && hasPrecedingUserMessage"
-            :is-streaming="stream.isStreaming.value"
-            is-roleplay
-            @edit="handleEditLastUser"
-            @retry="stream.retryLastTurn(chatId, roleplayStore.pendingRoll?.rollToken)"
-            @regenerate="handleRegenerate"
-            @continue="stream.continueLastTurn(chatId)"
-          />
+          <TransitionGroup name="msg" tag="div" class="flex flex-col gap-5">
+            <MessageBubble
+              v-for="message in chatsStore.messages"
+              :key="message.id"
+              :message="message"
+              :speaker="findSpeaker(message.chatCharacterId)"
+              :is-last-user-message="message.id === lastUserMessageId"
+              :is-last-assistant-message="message.id === lastAssistantMessageId"
+              :can-retry="message.id === lastUserMessageId && canRetryLastUser"
+              :can-regenerate="message.id === lastAssistantMessageId && hasPrecedingUserMessage"
+              :is-streaming="stream.isStreaming.value"
+              is-roleplay
+              @edit="handleEditLastUser"
+              @retry="stream.retryLastTurn(chatId, roleplayStore.pendingRoll?.rollToken)"
+              @regenerate="handleRegenerate"
+              @continue="stream.continueLastTurn(chatId)"
+            />
+          </TransitionGroup>
 
           <div v-if="stream.isStreaming.value && stream.draftContent.value" class="flex gap-3 items-start">
             <CharacterAvatar :src="gameMasterSpeaker?.avatarUrl ?? null" :name="gameMasterSpeaker?.name ?? 'GM'" size="sm" shape="circle" accent="secondary" />
@@ -355,10 +369,11 @@ onUnmounted(() => {
               <span class="material-symbols-outlined text-[20px]">casino</span>
             </button>
             <textarea
+              ref="composerInput"
               v-model="messageDraft"
-              rows="2"
+              rows="3"
               placeholder="Describe tu acción ante el Maestro de Juego..."
-              class="flex-1 rounded-md border border-outline-variant bg-surface-container px-3.5 py-2.5 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-secondary resize-none max-h-36"
+              class="flex-1 min-h-[84px] max-h-[40vh] sm:max-h-60 overflow-y-auto rounded-md border border-outline-variant bg-surface-container px-3.5 py-2.5 text-body-md leading-relaxed text-on-surface placeholder:text-outline focus:outline-none focus:border-secondary resize-none"
               @keydown.enter.exact.prevent="handleSend"
             />
             <button
@@ -374,10 +389,11 @@ onUnmounted(() => {
     </div>
 
     <!-- Collapsible Right Panel: GameState + Scene + Usage -->
-    <aside
-      v-if="isSidePanelOpen"
-      class="fixed inset-y-0 right-0 z-40 w-[88vw] max-w-[340px] lg:static lg:w-[328px] bg-surface-container-lowest border-l border-outline-variant flex flex-col shadow-2xl lg:shadow-none"
-    >
+    <Transition name="drawer-right">
+      <aside
+        v-if="isSidePanelOpen"
+        class="fixed inset-y-0 right-0 z-40 w-[88vw] max-w-[340px] lg:static lg:w-[328px] bg-surface-container-lowest border-l border-outline-variant flex flex-col shadow-2xl lg:shadow-none"
+      >
       <div class="h-14 px-3 border-b border-outline-variant flex items-center justify-between gap-2">
         <div class="flex items-center gap-1">
           <button
@@ -462,6 +478,7 @@ onUnmounted(() => {
         </div>
       </div>
     </aside>
+    </Transition>
 
     <DiceRollModal
       :open="showDiceModal"
