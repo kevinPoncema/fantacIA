@@ -154,6 +154,12 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `UnsupportedSchemaVersionException` | `unsupported_schema_version` | `400` | `false` | La versión del archivo de respaldo no es compatible. | `schemaVersion` distinto de `"1.0"`. |
 | `InvalidBackupPayloadException` | `invalid_backup_payload` | `400` | `false` | El archivo de respaldo JSON no tiene un formato válido. | Estructura raíz o sección `data` inválida al importar. |
 
+### 3.13.1 Seeder del sistema (`shared/exceptions/system-seed.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `SystemSeedUserUnavailableException` | `system_seed_user_unavailable` | `500` | `false` | No fue posible preparar el catálogo global de personajes. | El usuario `system1` no existe tras intentar su inserción idempotente durante el arranque. |
+
 ### 3.14 Estado de juego de rol (`roleplay/exceptions/game-state.exceptions.ts`)
 
 | Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
@@ -188,6 +194,7 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 - **`chat.exceptions.ts`** *(activo — ver sección 3.11)*
 - **`chat-character.exceptions.ts`** *(activo — ver sección 3.12)*
 - **`backup.exceptions.ts`** *(activo — ver sección 3.13)*
+- **`system-seed.exceptions.ts`** *(activo — ver sección 3.13.1)*
 
 ### `roleplay/exceptions/`
 - **`game-state.exceptions.ts`** *(activo — ver sección 3.14)*
