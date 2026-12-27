@@ -1,20 +1,47 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { characterChatApi, roleplayApi } from '@/api/chats.api';
 import { ApiClientError } from '@/api/http-client';
+import { charactersApi } from '@/api/world.api';
 import CharacterAvatar from '@/components/CharacterAvatar.vue';
+import CharacterPickerModal from '@/components/CharacterPickerModal.vue';
 import ModelPicker from '@/components/ModelPicker.vue';
 import { getDiceBiasLabel } from '@/composables/useFormatters';
 import { isChatModelEntry } from '@/composables/useModelMetadata';
 import { useCatalogStore, useSettingsStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
-import { useCharactersStore, usePersonasStore } from '@/stores/world.store';
-import type { AiProvider, ChatMode, DiceBiasMode, GameAttribute } from '@/types/api.types';
+import { usePersonasStore } from '@/stores/world.store';
+import type {
+  AiProvider,
+  CharacterRecord,
+  ChatMode,
+  DiceBiasMode,
+  GameAttribute,
+} from '@/types/api.types';
+
+type NarrativeRole = 'ally' | 'antagonist' | 'villain';
+
+interface SelectedParticipantEntry {
+  character: CharacterRecord;
+  narrativeRole: NarrativeRole;
+}
+
+const MAX_ROLEPLAY_CHARACTERS = 5;
+const NARRATIVE_ROLE_LABELS: Record<NarrativeRole, string> = {
+  ally: 'Aliado',
+  antagonist: 'Antagonista',
+  villain: 'Villano',
+};
+
+const NARRATIVE_ROLE_STYLES: Record<NarrativeRole, string> = {
+  ally: 'border-tertiary/40 bg-tertiary/10 text-tertiary',
+  antagonist: 'border-warning/40 bg-warning/10 text-warning',
+  villain: 'border-error/40 bg-error/10 text-error',
+};
 
 const route = useRoute();
 const router = useRouter();
-const charactersStore = useCharactersStore();
 const personasStore = usePersonasStore();
 const catalogStore = useCatalogStore();
 const settingsStore = useSettingsStore();
@@ -24,17 +51,17 @@ const mode = ref<ChatMode>(
   route.query.mode === 'roleplay_game' ? 'roleplay_game' : 'standard_chat',
 );
 const title = ref('');
-const selectedCharacterIds = ref<string[]>(
-  typeof route.query.characterId === 'string' ? [route.query.characterId] : [],
-);
+const selectedParticipants = ref<SelectedParticipantEntry[]>([]);
 const selectedPersonaId = ref('');
 const activeProvider = ref<AiProvider>('openrouter');
 const activeModelKey = ref('');
 const maxOutputTokens = ref(600);
 const diceBiasMode = ref<DiceBiasMode>('favorable');
 const includeWelcomeMessage = ref(true);
+const showCharacterPicker = ref(false);
 
-// Initial RPG state
+// Initial RPG state & scenario
+const initialScenario = ref('');
 const initialLocation = ref('');
 const initialObjective = ref('');
 const initialAttributes = ref<GameAttribute[]>([
@@ -43,22 +70,62 @@ const initialAttributes = ref<GameAttribute[]>([
 ]);
 const isCreating = ref(false);
 
-function toggleCharacter(characterId: string): void {
-  const index = selectedCharacterIds.value.indexOf(characterId);
-  if (index === -1) {
-    selectedCharacterIds.value.push(characterId);
-  } else {
-    selectedCharacterIds.value.splice(index, 1);
+const selectedCharacterIds = computed(() =>
+  selectedParticipants.value.map((entry) => entry.character.id),
+);
+
+const maxSelectableCount = computed(() =>
+  mode.value === 'roleplay_game' ? MAX_ROLEPLAY_CHARACTERS : 5,
+);
+
+function toggleCharacter(character: CharacterRecord): void {
+  const existingIndex = selectedParticipants.value.findIndex(
+    (entry) => entry.character.id === character.id,
+  );
+  if (existingIndex !== -1) {
+    selectedParticipants.value.splice(existingIndex, 1);
+    return;
   }
+  if (selectedParticipants.value.length >= maxSelectableCount.value) {
+    toastStore.warning(`Puedes seleccionar hasta ${maxSelectableCount.value} personajes principales.`);
+    return;
+  }
+  selectedParticipants.value.push({
+    character,
+    narrativeRole: 'ally',
+  });
+}
+
+function removeParticipant(characterId: string): void {
+  selectedParticipants.value = selectedParticipants.value.filter(
+    (entry) => entry.character.id !== characterId,
+  );
+}
+
+function buildParticipantLocalNotes(
+  entry: SelectedParticipantEntry,
+  index: number,
+): string | null {
+  const parts: string[] = [
+    `Rol narrativo en la partida: ${NARRATIVE_ROLE_LABELS[entry.narrativeRole]}.`,
+  ];
+  if (index === 0 && initialScenario.value.trim()) {
+    parts.push(`Escenario inicial: ${initialScenario.value.trim()}`);
+  }
+  return parts.join('\n');
 }
 
 async function handleCreate(): Promise<void> {
-  if (selectedCharacterIds.value.length === 0) {
+  if (selectedParticipants.value.length === 0) {
     toastStore.warning('Selecciona al menos un personaje para iniciar.');
     return;
   }
   if (!activeModelKey.value) {
     toastStore.warning('Selecciona un modelo de IA.');
+    return;
+  }
+  if (mode.value === 'roleplay_game' && !initialScenario.value.trim()) {
+    toastStore.warning('Describe el escenario inicial de la aventura.');
     return;
   }
 
@@ -80,11 +147,11 @@ async function handleCreate(): Promise<void> {
       const created = await roleplayApi.create({
         title: title.value.trim() || undefined,
         personaId: selectedPersonaId.value || null,
-        participants: selectedCharacterIds.value.map((characterId, index) => ({
-          characterId,
+        participants: selectedParticipants.value.map((entry, index) => ({
+          characterId: entry.character.id,
           roleInChat: index === 0 ? 'game_master' : 'companion',
           isActiveInScene: true,
-          localNotes: null,
+          localNotes: buildParticipantLocalNotes(entry, index),
         })),
         activeProvider: activeProvider.value,
         activeModelKey: activeModelKey.value,
@@ -93,7 +160,10 @@ async function handleCreate(): Promise<void> {
         includeWelcomeMessage: includeWelcomeMessage.value,
         initialGameState: {
           location: initialLocation.value.trim() || null,
-          currentObjective: initialObjective.value.trim() || null,
+          currentObjective:
+            initialObjective.value.trim() ||
+            initialScenario.value.trim().slice(0, 180) ||
+            null,
           attributes: initialAttributes.value,
           inventory: [],
           npcNotes: [],
@@ -112,11 +182,19 @@ async function handleCreate(): Promise<void> {
 
 onMounted(async () => {
   await Promise.all([
-    charactersStore.loadCharacters({ scope: 'all', status: 'active', limit: 60 }),
     personasStore.loadPersonas().catch(() => {}),
     catalogStore.loadCatalog(),
     settingsStore.loadSettings().catch(() => {}),
   ]);
+
+  if (typeof route.query.characterId === 'string') {
+    try {
+      const preselected = await charactersApi.get(route.query.characterId);
+      selectedParticipants.value = [{ character: preselected, narrativeRole: 'ally' }];
+    } catch {
+      // Ignore invalid preselected query id
+    }
+  }
 
   const preferred = settingsStore.findCredential('openrouter')?.preferredModelKey;
   const openrouterModels = catalogStore.getActiveModels('openrouter').filter(isChatModelEntry);
@@ -176,7 +254,7 @@ onMounted(async () => {
             <span class="font-headline text-headline-md text-on-surface">Rol Game (GM)</span>
           </div>
           <p class="mt-1.5 text-body-sm text-on-surface-variant">
-            Maestro de Juego con ficha viva, inventario, NPCs y tiradas de dado reales.
+            Maestro de Juego con escenario inicial, hasta 5 personajes principales, ficha viva y dados reales.
           </p>
         </button>
       </section>
@@ -194,7 +272,14 @@ onMounted(async () => {
             />
           </div>
           <div>
-            <label class="block text-label-md text-on-surface-variant mb-1">Tu identidad (Persona opcional)</label>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-label-md text-on-surface-variant">
+                {{ mode === 'roleplay_game' ? 'Tu personaje (Persona)' : 'Tu identidad (Persona opcional)' }}
+              </label>
+              <RouterLink to="/personas" class="text-[11px] text-primary hover:underline">
+                Gestionar
+              </RouterLink>
+            </div>
             <select
               v-model="selectedPersonaId"
               class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-body-md text-on-surface"
@@ -233,56 +318,106 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- Character Selection -->
-      <section class="rounded-lg border border-outline-variant bg-surface-container p-5">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="font-headline text-headline-md text-on-surface">
-            Selecciona personajes ({{ selectedCharacterIds.length }})
-          </h2>
-          <RouterLink to="/characters/new" class="text-label-md text-primary hover:underline">
-            + Crear nuevo
-          </RouterLink>
+      <!-- Dynamic Character Selection -->
+      <section class="rounded-lg border border-outline-variant bg-surface-container p-5 flex flex-col gap-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface">
+              {{
+                mode === 'roleplay_game'
+                  ? `Personajes principales (${selectedParticipants.length} / ${MAX_ROLEPLAY_CHARACTERS})`
+                  : `Personajes seleccionados (${selectedParticipants.length})`
+              }}
+            </h2>
+            <p class="text-body-sm text-on-surface-variant">
+              {{
+                mode === 'roleplay_game'
+                  ? 'Agrega hasta 5 personajes y asigna su rol narrativo (Aliado, Antagonista o Villano).'
+                  : 'Busca y elige los personajes que participarán en esta conversación.'
+              }}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-sm border border-primary/45 bg-primary/10 text-primary hover:bg-primary/20 text-label-md font-medium shrink-0"
+            @click="showCharacterPicker = true"
+          >
+            <span class="material-symbols-outlined text-[18px]">search</span>
+            Buscar y seleccionar
+          </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
-          <button
-            v-for="character in charactersStore.characters"
-            :key="character.id"
-            type="button"
-            class="rounded-md border p-3 flex items-center gap-3 text-left transition-colors"
-            :class="
-              selectedCharacterIds.includes(character.id)
-                ? mode === 'roleplay_game'
-                  ? 'border-secondary bg-secondary/10'
-                  : 'border-primary bg-primary/10'
-                : 'border-outline-variant bg-surface-container-lowest hover:bg-surface-container-high'
-            "
-            @click="toggleCharacter(character.id)"
+        <div
+          v-if="selectedParticipants.length === 0"
+          class="rounded-md border border-dashed border-outline-variant bg-surface-container-lowest p-6 text-center text-body-sm text-on-surface-variant"
+        >
+          Aún no has seleccionado personajes. Usa <strong class="text-on-surface">Buscar y seleccionar</strong> para abrir el buscador dinámico.
+        </div>
+
+        <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div
+            v-for="entry in selectedParticipants"
+            :key="entry.character.id"
+            class="rounded-md border border-outline-variant bg-surface-container-lowest p-3 flex flex-col gap-2.5"
           >
-            <CharacterAvatar :src="character.avatarUrl" :name="character.name" size="sm" />
-            <div class="flex-1 min-w-0">
-              <p class="text-title-sm text-on-surface truncate">{{ character.name }}</p>
-              <p class="text-[11px] text-on-surface-variant truncate">
-                {{ character.suggestedMode === 'roleplay_game' ? 'Rol Game' : 'Chat' }}
-              </p>
+            <div class="flex items-center gap-3">
+              <CharacterAvatar :src="entry.character.avatarUrl" :name="entry.character.name" size="sm" />
+              <div class="flex-1 min-w-0">
+                <p class="text-title-sm text-on-surface truncate">{{ entry.character.name }}</p>
+                <p class="text-[11px] text-on-surface-variant truncate">
+                  {{ entry.character.introduction }}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="p-1 rounded-sm text-on-surface-variant hover:text-error hover:bg-error/10 shrink-0"
+                title="Quitar personaje"
+                @click="removeParticipant(entry.character.id)"
+              >
+                <span class="material-symbols-outlined text-[18px]">close</span>
+              </button>
             </div>
-            <span
-              v-if="selectedCharacterIds.includes(character.id)"
-              class="material-symbols-outlined text-[18px]"
-              :class="mode === 'roleplay_game' ? 'text-secondary' : 'text-primary'"
-            >
-              check_circle
-            </span>
-          </button>
+
+            <div v-if="mode === 'roleplay_game'" class="grid grid-cols-3 gap-1.5">
+              <button
+                v-for="role in (['ally', 'antagonist', 'villain'] as NarrativeRole[])"
+                :key="role"
+                type="button"
+                class="py-1 rounded-xs border text-[11px] font-medium transition-colors"
+                :class="
+                  entry.narrativeRole === role
+                    ? NARRATIVE_ROLE_STYLES[role]
+                    : 'border-outline-variant bg-surface-container text-on-surface-variant hover:text-on-surface'
+                "
+                @click="entry.narrativeRole = role"
+              >
+                {{ NARRATIVE_ROLE_LABELS[role] }}
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- RPG Initial State -->
+      <!-- RPG Initial Scenario & State -->
       <section
         v-if="mode === 'roleplay_game'"
         class="rounded-lg border border-secondary/35 bg-surface-container p-5 flex flex-col gap-4"
       >
         <h2 class="font-headline text-headline-md text-secondary">Configuración inicial de Rol Game</h2>
+
+        <div>
+          <label class="block text-label-md text-on-surface-variant mb-1">
+            Escenario inicial <span class="text-secondary">*</span>
+          </label>
+          <textarea
+            v-model="initialScenario"
+            required
+            rows="4"
+            placeholder="Describe cómo comienza la aventura: el ambiente, la situación inmediata, el conflicto y el papel de tu personaje..."
+            class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-secondary resize-y"
+          />
+        </div>
 
         <div>
           <label class="block text-label-md text-on-surface-variant mb-1.5">Sesgo del dado</label>
@@ -335,11 +470,20 @@ onMounted(async () => {
           type="submit"
           class="px-6 py-2.5 rounded-sm text-white text-label-lg font-medium min-h-[44px] disabled:opacity-50"
           :class="mode === 'roleplay_game' ? 'bg-secondary text-on-secondary hover:bg-secondary/90' : 'bg-primary-container hover:bg-primary'"
-          :disabled="isCreating || selectedCharacterIds.length === 0"
+          :disabled="isCreating || selectedParticipants.length === 0"
         >
           {{ isCreating ? 'Creando...' : mode === 'roleplay_game' ? 'Comenzar aventura' : 'Iniciar conversación' }}
         </button>
       </div>
     </form>
+
+    <CharacterPickerModal
+      :open="showCharacterPicker"
+      :selected-ids="selectedCharacterIds"
+      :max-selection="maxSelectableCount"
+      :title="mode === 'roleplay_game' ? 'Seleccionar hasta 5 personajes principales' : 'Seleccionar personajes'"
+      @close="showCharacterPicker = false"
+      @toggle="toggleCharacter"
+    />
   </div>
 </template>
