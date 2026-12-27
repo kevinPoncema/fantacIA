@@ -61,8 +61,15 @@ export interface ListModelsOptions {
   modality?: AiModelModality;
 }
 
+const OLLAMA_CATALOG_HEALTH_CACHE_TTL_MS = 15_000;
+
 @Injectable()
 export class AiService {
+  private cachedCatalogOllamaHealth: {
+    status: AiHealthStatus;
+    expiresAtMs: number;
+  } | null = null;
+
   constructor(
     private readonly adapterFactory: AiAdapterFactory,
     private readonly ollamaAdapter: OllamaAdapter,
@@ -112,7 +119,7 @@ export class AiService {
       },
     ];
 
-    const ollamaHealth = await this.checkOllamaHealth();
+    const ollamaHealth = await this.getCachedCatalogOllamaHealth();
     if (ollamaHealth.isReachable && ollamaHealth.installedModelIds.length > 0) {
       const ollamaDefinition = MODEL_CATALOG_REGISTRY.ollama;
       providers.push({
@@ -199,19 +206,24 @@ export class AiService {
     return this.ollamaAdapter.listInstalledModelsDetails();
   }
 
-  pullOllamaModelStream(
+  async *pullOllamaModelStream(
     modelName: string,
     abortSignal?: AbortSignal,
   ): AsyncGenerator<OllamaPullProgressChunk> {
-    return this.ollamaAdapter.pullModelStream(modelName, abortSignal);
+    try {
+      yield* this.ollamaAdapter.pullModelStream(modelName, abortSignal);
+    } finally {
+      this.cachedCatalogOllamaHealth = null;
+    }
   }
 
   unloadOllamaModel(modelName: string): Promise<void> {
     return this.ollamaAdapter.unloadModel(modelName);
   }
 
-  deleteOllamaModel(modelName: string): Promise<void> {
-    return this.ollamaAdapter.deleteModel(modelName);
+  async deleteOllamaModel(modelName: string): Promise<void> {
+    await this.ollamaAdapter.deleteModel(modelName);
+    this.cachedCatalogOllamaHealth = null;
   }
 
   async *streamChat(request: AiCompletionRequest): AsyncGenerator<AiStreamChunk> {
@@ -245,6 +257,23 @@ export class AiService {
     }
 
     return adapter.generateImage(request);
+  }
+
+  private async getCachedCatalogOllamaHealth(): Promise<AiHealthStatus> {
+    const nowMs = Date.now();
+    if (
+      this.cachedCatalogOllamaHealth &&
+      nowMs < this.cachedCatalogOllamaHealth.expiresAtMs
+    ) {
+      return this.cachedCatalogOllamaHealth.status;
+    }
+
+    const freshStatus = await this.checkOllamaHealth();
+    this.cachedCatalogOllamaHealth = {
+      status: freshStatus,
+      expiresAtMs: nowMs + OLLAMA_CATALOG_HEALTH_CACHE_TTL_MS,
+    };
+    return freshStatus;
   }
 
   private resolveActiveModelByModality(

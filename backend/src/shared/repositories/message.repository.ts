@@ -55,6 +55,8 @@ export interface AppendContinuedMessageInput {
   estimatedCostUsd: string | null;
 }
 
+const DEFAULT_MAX_CONTEXT_MESSAGES = 40;
+
 @Injectable()
 export class MessageRepository {
   constructor(
@@ -105,15 +107,21 @@ export class MessageRepository {
     return { items, hasMore };
   }
 
-  findContextMessages(chatId: string): Promise<Message[]> {
-    return this.ormRepository.find({
+  async findContextMessages(
+    chatId: string,
+    maxRecentMessages: number = DEFAULT_MAX_CONTEXT_MESSAGES,
+  ): Promise<Message[]> {
+    // Acota la ventana reciente al último bloque de turnos sin compactar para evitar crecimiento ilimitado del prompt.
+    const latestMessagesDesc = await this.ormRepository.find({
       where: {
         chatId,
         status: In(['valid', 'incomplete']),
         isSummarized: false,
       },
-      order: { sequence: 'ASC' },
+      order: { sequence: 'DESC' },
+      take: maxRecentMessages,
     });
+    return latestMessagesDesc.reverse();
   }
 
   findLatestNonInvalidatedMessage(chatId: string): Promise<Message | null> {

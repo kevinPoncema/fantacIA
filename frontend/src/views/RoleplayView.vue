@@ -69,20 +69,58 @@ const hasPrecedingUserMessage = computed(() =>
 
 const draftSegments = computed(() => parseNarrativeSegments(stream.draftContent.value));
 
+const PIN_TO_BOTTOM_THRESHOLD_PX = 96;
+const isPinnedToBottom = ref(true);
+let pendingScrollFrameId: number | null = null;
+
+const speakersById = computed(() => {
+  const map = new Map<string, ChatCharacterSummary>();
+  for (const entry of chat.value?.characters ?? []) {
+    if (entry.id) {
+      map.set(entry.id, entry);
+    }
+    if (entry.chatCharacterId) {
+      map.set(entry.chatCharacterId, entry);
+    }
+  }
+  return map;
+});
+
 function findSpeaker(chatCharacterId: string | null): ChatCharacterSummary | null {
   if (!chat.value || !chatCharacterId) return gameMasterSpeaker.value;
-  return (
-    chat.value.characters.find(
-      (entry) => entry.id === chatCharacterId || entry.chatCharacterId === chatCharacterId,
-    ) ?? gameMasterSpeaker.value
-  );
+  return speakersById.value.get(chatCharacterId) ?? gameMasterSpeaker.value;
+}
+
+function handleMessagesScroll(): void {
+  const container = messagesContainer.value;
+  if (!container) return;
+  const distanceFromBottom =
+    container.scrollHeight - container.scrollTop - container.clientHeight;
+  isPinnedToBottom.value = distanceFromBottom <= PIN_TO_BOTTOM_THRESHOLD_PX;
+}
+
+function scheduleScrollToBottom(force = false): void {
+  if (force) {
+    isPinnedToBottom.value = true;
+  }
+  if (!force && !isPinnedToBottom.value) {
+    return;
+  }
+  if (pendingScrollFrameId !== null) {
+    return;
+  }
+  pendingScrollFrameId = window.requestAnimationFrame(() => {
+    pendingScrollFrameId = null;
+    const container = messagesContainer.value;
+    if (container && (force || isPinnedToBottom.value)) {
+      container.scrollTop = container.scrollHeight;
+    }
+  });
 }
 
 async function scrollToBottom(): Promise<void> {
   await nextTick();
-  if (messagesContainer.value) {
-    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
-  }
+  scheduleScrollToBottom(true);
 }
 
 function resizeComposer(): void {
@@ -99,7 +137,7 @@ watch(messageDraft, () => {
 watch(
   () => [chatsStore.messages.length, stream.draftContent.value],
   () => {
-    void scrollToBottom();
+    scheduleScrollToBottom(false);
   },
 );
 
@@ -129,6 +167,7 @@ async function handleSend(): Promise<void> {
   const attachedRoll = roleplayStore.pendingRoll;
   messageDraft.value = '';
   roleplayStore.clearPendingRoll();
+  scheduleScrollToBottom(true);
   await stream.sendNewTurn(
     chatId.value,
     trimmed,
@@ -176,7 +215,9 @@ function handleEditLastUser(content: string): void {
 function handleRegenerate(): void {
   runWithRevertCheck(async () => {
     await stream.regenerateLastTurn(chatId.value);
-    await roleplayStore.loadGameState(chatId.value).catch(() => {});
+    if (!stream.hasReceivedGameStateUpdate.value) {
+      await roleplayStore.loadGameState(chatId.value).catch(() => {});
+    }
   });
 }
 
@@ -209,6 +250,10 @@ async function handleCompactMemory(): Promise<void> {
 
 onMounted(loadWorkspace);
 onUnmounted(() => {
+  if (pendingScrollFrameId !== null) {
+    window.cancelAnimationFrame(pendingScrollFrameId);
+    pendingScrollFrameId = null;
+  }
   roleplayStore.reset();
 });
 </script>
@@ -271,7 +316,11 @@ onUnmounted(() => {
       </header>
 
       <!-- Narration Messages -->
-      <div ref="messagesContainer" class="flex-1 overflow-y-auto px-3 sm:px-6 py-5">
+      <div
+        ref="messagesContainer"
+        class="flex-1 overflow-y-auto px-3 sm:px-6 py-5"
+        @scroll.passive="handleMessagesScroll"
+      >
         <div class="max-w-3xl mx-auto flex flex-col gap-5">
           <section
             v-if="roleplayStore.gameState?.initialScenario"

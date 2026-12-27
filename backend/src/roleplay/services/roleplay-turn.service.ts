@@ -24,7 +24,10 @@ import { MessageRepository } from '../../shared/repositories/message.repository'
 import { AiCredentialResolverService } from '../../shared/services/ai-credential-resolver.service';
 import { ChatBaseService } from '../../shared/services/chat-base.service';
 import { ChatGenerationLockService } from '../../shared/services/chat-generation-lock.service';
-import { TurnStreamSupportService } from '../../shared/services/turn-stream-support.service';
+import {
+  type LoadedSharedTurnContext,
+  TurnStreamSupportService,
+} from '../../shared/services/turn-stream-support.service';
 import type {
   CreateDiceRollDto,
   CreateRoleplayChatDto,
@@ -420,11 +423,14 @@ export class RoleplayTurnService {
 
     try {
       sendEvent({ event: 'status', payload: { stage: 'building_context' } });
-      const currentGameState =
-        await this.gameStateService.getExistingGameState(chatId);
-      const promptBuildResult = await this.buildGameMasterPrompt(
+      const [currentGameState, sharedContext] = await Promise.all([
+        this.gameStateService.getExistingGameState(chatId),
+        this.turnStreamSupportService.loadSharedTurnContext(chatId),
+      ]);
+      const promptBuildResult = this.buildGameMasterPrompt(
         preparedContext,
         currentGameState,
+        sharedContext,
       );
       gmChatCharacterId = promptBuildResult.gmChatCharacterId;
 
@@ -558,15 +564,11 @@ export class RoleplayTurnService {
     return matchedAttribute ? matchedAttribute.currentValue : 0;
   }
 
-  private async buildGameMasterPrompt(
+  private buildGameMasterPrompt(
     preparedContext: PreparedRoleplayTurnContext,
     currentGameState: GameState,
+    sharedContext: LoadedSharedTurnContext,
   ) {
-    const sharedContext =
-      await this.turnStreamSupportService.loadSharedTurnContext(
-        preparedContext.chat.id,
-      );
-
     const promptMessages = this.promptBuilderService.buildMessages({
       mode: 'roleplay_game',
       characters: sharedContext.chatCharacters.map((link) => ({

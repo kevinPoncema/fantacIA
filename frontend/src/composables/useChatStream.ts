@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { onUnmounted, ref } from 'vue';
 import { characterChatApi, roleplayApi } from '@/api/chats.api';
 import { ApiClientError } from '@/api/http-client';
 import type { SseStreamCallbacks } from '@/api/sse-client';
@@ -31,7 +31,7 @@ const PREFERRED_FALLBACK_ORDER: readonly string[] = [
   'deepseek-flash-latest',
   'gemma-4-26b-a4b',
   'deepseek-v4-flash-latest',
-  'xiaomi-mimo-v2-6-flash',
+  'mimo-v2-6-flash',
   'minimax-m3-1-flash',
   'deepseek-v3-2',
 ];
@@ -67,17 +67,54 @@ export function useChatStream(mode: ChatMode) {
   const draftContent = ref('');
   const draftUsage = ref<SseUsageEvent | null>(null);
   const draftRpgEvent = ref<RpgEventPayload | null>(null);
+  const hasReceivedGameStateUpdate = ref(false);
   const lastStreamError = ref<SseErrorEvent | null>(null);
 
   let activeAbortController: AbortController | null = null;
+  let pendingTokenBuffer = '';
+  let tokenFlushFrameId: number | null = null;
+
+  function cancelPendingTokenFlush(): void {
+    if (tokenFlushFrameId !== null) {
+      window.cancelAnimationFrame(tokenFlushFrameId);
+      tokenFlushFrameId = null;
+    }
+  }
+
+  function flushPendingTokens(): void {
+    cancelPendingTokenFlush();
+    if (pendingTokenBuffer.length === 0) {
+      return;
+    }
+    draftContent.value += pendingTokenBuffer;
+    pendingTokenBuffer = '';
+  }
+
+  function enqueueDraftToken(chunk: string): void {
+    pendingTokenBuffer += chunk;
+    if (tokenFlushFrameId !== null) {
+      return;
+    }
+    tokenFlushFrameId = window.requestAnimationFrame(() => {
+      tokenFlushFrameId = null;
+      if (pendingTokenBuffer.length === 0) {
+        return;
+      }
+      draftContent.value += pendingTokenBuffer;
+      pendingTokenBuffer = '';
+    });
+  }
 
   function resetDraft(): void {
+    cancelPendingTokenFlush();
+    pendingTokenBuffer = '';
     currentStage.value = null;
     autoRetryAttempt.value = 0;
     customStatusText.value = null;
     draftContent.value = '';
     draftUsage.value = null;
     draftRpgEvent.value = null;
+    hasReceivedGameStateUpdate.value = false;
     lastStreamError.value = null;
   }
 
@@ -124,7 +161,7 @@ export function useChatStream(mode: ChatMode) {
       },
       onToken(payload) {
         currentStage.value = null;
-        draftContent.value += payload.content;
+        enqueueDraftToken(payload.content);
       },
       onUsage(payload) {
         draftUsage.value = payload;
@@ -132,14 +169,16 @@ export function useChatStream(mode: ChatMode) {
       onGameStateUpdated(payload) {
         roleplayStore.applyStreamGameState(payload.gameState);
         draftRpgEvent.value = payload.rpgEvent;
+        hasReceivedGameStateUpdate.value = true;
       },
       onDone() {
+        flushPendingTokens();
         currentStage.value = null;
-        void chatsStore.refreshMessages(chatId);
         void chatsStore.loadUsage(chatId).catch(() => {});
         onCompleted?.();
       },
       onError(payload) {
+        flushPendingTokens();
         lastStreamError.value = payload;
         currentStage.value = null;
       },
@@ -183,8 +222,8 @@ export function useChatStream(mode: ChatMode) {
               buildCallbacks(chatId, onCompleted),
             );
           } catch (caughtError: unknown) {
+            flushPendingTokens();
             if (caughtError instanceof DOMException && caughtError.name === 'AbortError') {
-              await chatsStore.refreshMessages(chatId).catch(() => {});
               return;
             }
             if (caughtError instanceof ApiClientError) {
@@ -202,6 +241,7 @@ export function useChatStream(mode: ChatMode) {
             }
           }
 
+          flushPendingTokens();
           const isRetryableFailure =
             !activeAbortController.signal.aborted &&
             Boolean(lastStreamError.value?.retryable) &&
@@ -259,12 +299,14 @@ export function useChatStream(mode: ChatMode) {
         }
       }
     } finally {
-      isStreaming.value = false;
+      flushPendingTokens();
       autoRetryAttempt.value = 0;
       customStatusText.value = null;
       activeAbortController = null;
+      // Mantener el borrador visible mientras llegan los mensajes persistidos para evitar parpadeo
       await chatsStore.refreshMessages(chatId).catch(() => {});
       draftContent.value = '';
+      isStreaming.value = false;
     }
   }
 
@@ -356,6 +398,10 @@ export function useChatStream(mode: ChatMode) {
     lastStreamError.value = null;
   }
 
+  onUnmounted(() => {
+    cancelPendingTokenFlush();
+  });
+
   return {
     isStreaming,
     currentStage,
@@ -365,6 +411,7 @@ export function useChatStream(mode: ChatMode) {
     draftContent,
     draftUsage,
     draftRpgEvent,
+    hasReceivedGameStateUpdate,
     lastStreamError,
     sendNewTurn,
     retryLastTurn,

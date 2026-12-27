@@ -73,6 +73,10 @@ describe('OllamaAdapter', () => {
     expect(fetchSpy.mock.calls[0][1]?.headers).toEqual({
       'Content-Type': 'application/json',
     });
+    const parsedStreamBody = JSON.parse(
+      fetchSpy.mock.calls[0][1]?.body as string,
+    ) as Record<string, unknown>;
+    expect(parsedStreamBody.think).toBe(false);
 
     jest.spyOn(global, 'fetch').mockResolvedValueOnce({
       ok: true,

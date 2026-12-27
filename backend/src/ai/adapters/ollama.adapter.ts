@@ -449,7 +449,10 @@ export class OllamaAdapter implements AiProviderAdapter {
     request: AiCompletionRequest,
     shouldStream: boolean,
   ): Promise<Response> {
-    const requestBody = buildOpenAiChatRequestBody(request, shouldStream);
+    // Desactiva el pensamiento oculto en modelos locales (p. ej. qwen3.5) para evitar TTFT largo sin tokens visibles.
+    const requestBody = buildOpenAiChatRequestBody(request, shouldStream, {
+      think: false,
+    });
     const response = await this.executeChatHttpRequest(
       requestBody,
       request.abortSignal,

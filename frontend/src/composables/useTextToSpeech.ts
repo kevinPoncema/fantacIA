@@ -176,45 +176,47 @@ export function stripMarkdownForSpeech(rawText: string): string {
     .trim();
 }
 
+const isSpeechApiSupported = computed(() => isSpeechSupported());
+
+const sortedSpanishVoices = computed(() => {
+  const spanishOnly = availableVoices.value.filter((voice) =>
+    voice.lang.toLowerCase().startsWith('es'),
+  );
+  const pool = spanishOnly.length > 0 ? spanishOnly : availableVoices.value;
+  return [...pool].sort((first, second) => scoreNaturalness(second) - scoreNaturalness(first));
+});
+
+const curatedFemaleVoices = computed<CuratedVoiceOption[]>(() => {
+  const nativeFemale = sortedSpanishVoices.value
+    .map(buildVoiceOption)
+    .filter((option) => option.gender === 'female')
+    .slice(0, 5);
+  return [
+    ...nativeFemale,
+    ...buildFallbackVoicesForGender(sortedSpanishVoices.value, 'female', nativeFemale.length),
+  ];
+});
+
+const curatedMaleVoices = computed<CuratedVoiceOption[]>(() => {
+  const nativeMale = sortedSpanishVoices.value
+    .map(buildVoiceOption)
+    .filter((option) => option.gender === 'male')
+    .slice(0, 5);
+  return [
+    ...nativeMale,
+    ...buildFallbackVoicesForGender(sortedSpanishVoices.value, 'male', nativeMale.length),
+  ];
+});
+
+const allCuratedVoices = computed<CuratedVoiceOption[]>(() => [
+  ...curatedFemaleVoices.value,
+  ...curatedMaleVoices.value,
+]);
+
 export function useTextToSpeech(options?: { stopOnUnmount?: boolean }) {
   ensureVoiceListener();
   const { preferences } = useClientPreferences();
-  const isSupported = computed(() => isSpeechSupported());
-
-  const sortedSpanishVoices = computed(() => {
-    const spanishOnly = availableVoices.value.filter((voice) =>
-      voice.lang.toLowerCase().startsWith('es'),
-    );
-    const pool = spanishOnly.length > 0 ? spanishOnly : availableVoices.value;
-    return [...pool].sort((first, second) => scoreNaturalness(second) - scoreNaturalness(first));
-  });
-
-  const curatedFemaleVoices = computed<CuratedVoiceOption[]>(() => {
-    const nativeFemale = sortedSpanishVoices.value
-      .map(buildVoiceOption)
-      .filter((option) => option.gender === 'female')
-      .slice(0, 5);
-    return [
-      ...nativeFemale,
-      ...buildFallbackVoicesForGender(sortedSpanishVoices.value, 'female', nativeFemale.length),
-    ];
-  });
-
-  const curatedMaleVoices = computed<CuratedVoiceOption[]>(() => {
-    const nativeMale = sortedSpanishVoices.value
-      .map(buildVoiceOption)
-      .filter((option) => option.gender === 'male')
-      .slice(0, 5);
-    return [
-      ...nativeMale,
-      ...buildFallbackVoicesForGender(sortedSpanishVoices.value, 'male', nativeMale.length),
-    ];
-  });
-
-  const allCuratedVoices = computed<CuratedVoiceOption[]>(() => [
-    ...curatedFemaleVoices.value,
-    ...curatedMaleVoices.value,
-  ]);
+  const isSupported = isSpeechApiSupported;
 
   function resolveVoiceAndTuning(voiceUri: string): {
     voice: SpeechSynthesisVoice | null;

@@ -531,8 +531,13 @@ export class TurnStreamSupportService {
     const retryable =
       caughtError instanceof DomainException ? caughtError.retryable : true;
 
+    const diagnosticDetail =
+      caughtError instanceof DomainException
+        ? `${errorCode} (${caughtError.message})`
+        : errorCode;
+
     this.logger.warn(
-      `Turn stream failed for chat ${chatId} (${modelEntry.modelKey}): ${errorCode}`,
+      `Turn stream failed for chat ${chatId} (${modelEntry.modelKey}): ${diagnosticDetail}`,
     );
 
     if (streamState.generatedText.length > 0) {

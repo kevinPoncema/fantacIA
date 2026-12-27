@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { AiUsageMetrics } from '../../ai/adapters/ai-provider.interface';
 import type { AiModelCatalogEntry } from '../../ai/catalogs/ai-provider.types';
 import { AiService } from '../../ai/services/ai.service';
+import { DomainException } from '../../common/exceptions/domain.exception';
 import type {
   SseFinishReason,
   SseStreamEvent,
@@ -15,6 +16,8 @@ import type { GameState } from '../entities/game-state.entity';
 import { GameStateService } from './game-state.service';
 
 const STATE_PATCH_MAX_OUTPUT_TOKENS = 600;
+const OPENROUTER_STATE_PATCH_TIMEOUT_MS = 20_000;
+const OLLAMA_STATE_PATCH_TIMEOUT_MS = 45_000;
 
 export interface StatePatchOutcome {
   rpgEvent: MessageRpgEvent | null;
@@ -96,10 +99,14 @@ export class RoleplayStatePatchService {
       });
 
       return { rpgEvent, patchUsage: patchCompletion.usage ?? null };
-    } catch {
-      // Si Fase 2 falla por proveedor, JSON inválido o BD, la narración ya entregada se preserva intacta.
+    } catch (caughtError: unknown) {
+      // Si Fase 2 falla por proveedor, JSON inválido o timeout, la narración ya entregada se preserva intacta.
+      const sanitizedReason =
+        caughtError instanceof DomainException
+          ? `${caughtError.code} (${caughtError.message})`
+          : 'unexpected_error';
       this.logger.warn(
-        `Phase 2 state patch failed for chat ${input.chat.id} (${input.chat.activeProvider}/${patchModelEntry.modelKey}); preserving narration`,
+        `Phase 2 state patch failed for chat ${input.chat.id} (${input.chat.activeProvider}/${patchModelEntry.modelKey}): ${sanitizedReason}; preserving narration`,
       );
       await this.preserveSnapshotSafely(
         input.chat.id,
@@ -133,12 +140,18 @@ export class RoleplayStatePatchService {
     input: ExtractAndApplyStatePatchInput,
     patchModelEntry: AiModelCatalogEntry,
   ) {
+    const patchTimeoutMs =
+      input.chat.activeProvider === 'ollama'
+        ? OLLAMA_STATE_PATCH_TIMEOUT_MS
+        : OPENROUTER_STATE_PATCH_TIMEOUT_MS;
+
     return this.aiService.completeText({
       provider: input.chat.activeProvider,
       providerModelId: patchModelEntry.providerModelId,
       decryptedApiKey: input.decryptedApiKey,
       maxOutputTokens: STATE_PATCH_MAX_OUTPUT_TOKENS,
       responseFormatJson: patchModelEntry.supportsStructuredJson,
+      abortSignal: AbortSignal.timeout(patchTimeoutMs),
       messages: [
         {
           role: 'system',

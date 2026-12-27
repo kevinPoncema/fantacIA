@@ -1,6 +1,68 @@
+<script lang="ts">
+import { apiFetchAuthenticatedBlobUrl } from '@/api/http-client';
+
+interface CachedBlobEntry {
+  objectUrl: string;
+  refCount: number;
+}
+
+const MAX_CACHED_AVATAR_BLOBS = 80;
+const authenticatedBlobCache = new Map<string, CachedBlobEntry>();
+const pendingBlobFetches = new Map<string, Promise<string>>();
+
+async function acquireAuthenticatedAvatarBlobUrl(rawSrc: string): Promise<string> {
+  const existingEntry = authenticatedBlobCache.get(rawSrc);
+  if (existingEntry) {
+    existingEntry.refCount += 1;
+    return existingEntry.objectUrl;
+  }
+
+  let pendingFetch = pendingBlobFetches.get(rawSrc);
+  if (!pendingFetch) {
+    pendingFetch = apiFetchAuthenticatedBlobUrl(rawSrc).finally(() => {
+      pendingBlobFetches.delete(rawSrc);
+    });
+    pendingBlobFetches.set(rawSrc, pendingFetch);
+  }
+
+  const objectUrl = await pendingFetch;
+  const cachedAfterFetch = authenticatedBlobCache.get(rawSrc);
+  if (cachedAfterFetch) {
+    cachedAfterFetch.refCount += 1;
+    return cachedAfterFetch.objectUrl;
+  }
+
+  evictUnusedBlobsIfNeeded();
+  authenticatedBlobCache.set(rawSrc, { objectUrl, refCount: 1 });
+  return objectUrl;
+}
+
+function releaseAuthenticatedAvatarBlobUrl(rawSrc: string): void {
+  const entry = authenticatedBlobCache.get(rawSrc);
+  if (!entry) return;
+  entry.refCount = Math.max(0, entry.refCount - 1);
+  if (authenticatedBlobCache.size > MAX_CACHED_AVATAR_BLOBS && entry.refCount === 0) {
+    URL.revokeObjectURL(entry.objectUrl);
+    authenticatedBlobCache.delete(rawSrc);
+  }
+}
+
+function evictUnusedBlobsIfNeeded(): void {
+  if (authenticatedBlobCache.size < MAX_CACHED_AVATAR_BLOBS) return;
+  for (const [cacheKey, entry] of authenticatedBlobCache.entries()) {
+    if (entry.refCount === 0) {
+      URL.revokeObjectURL(entry.objectUrl);
+      authenticatedBlobCache.delete(cacheKey);
+    }
+    if (authenticatedBlobCache.size < MAX_CACHED_AVATAR_BLOBS) {
+      break;
+    }
+  }
+}
+</script>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { apiFetchAuthenticatedBlobUrl } from '@/api/http-client';
 
 const props = withDefaults(
   defineProps<{
@@ -20,20 +82,20 @@ const props = withDefaults(
 
 const hasLoadError = ref(false);
 const resolvedSrc = ref<string | null>(null);
-let allocatedBlobUrl: string | null = null;
+let acquiredCacheKey: string | null = null;
 let loadGeneration = 0;
 
-function revokeAllocatedBlobUrl(): void {
-  if (allocatedBlobUrl) {
-    URL.revokeObjectURL(allocatedBlobUrl);
-    allocatedBlobUrl = null;
+function releaseAcquiredBlob(): void {
+  if (acquiredCacheKey) {
+    releaseAuthenticatedAvatarBlobUrl(acquiredCacheKey);
+    acquiredCacheKey = null;
   }
 }
 
 async function resolveAvatarSource(rawSrc: string | null | undefined): Promise<void> {
   const currentGeneration = ++loadGeneration;
   hasLoadError.value = false;
-  revokeAllocatedBlobUrl();
+  releaseAcquiredBlob();
 
   if (!rawSrc) {
     resolvedSrc.value = null;
@@ -47,12 +109,12 @@ async function resolveAvatarSource(rawSrc: string | null | undefined): Promise<v
 
   resolvedSrc.value = null;
   try {
-    const blobUrl = await apiFetchAuthenticatedBlobUrl(rawSrc);
+    const blobUrl = await acquireAuthenticatedAvatarBlobUrl(rawSrc);
     if (currentGeneration !== loadGeneration) {
-      URL.revokeObjectURL(blobUrl);
+      releaseAuthenticatedAvatarBlobUrl(rawSrc);
       return;
     }
-    allocatedBlobUrl = blobUrl;
+    acquiredCacheKey = rawSrc;
     resolvedSrc.value = blobUrl;
   } catch {
     if (currentGeneration === loadGeneration) {
@@ -71,7 +133,7 @@ watch(
 
 onBeforeUnmount(() => {
   loadGeneration++;
-  revokeAllocatedBlobUrl();
+  releaseAcquiredBlob();
 });
 
 const initials = computed(() => {
