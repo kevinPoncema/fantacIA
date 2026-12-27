@@ -31,8 +31,9 @@ import {
 const OPENROUTER_COMPLETIONS_URL =
   'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_IMAGES_URL = 'https://openrouter.ai/api/v1/images';
-const OPENROUTER_CONNECT_TIMEOUT_MS = 60_000;
-const OPENROUTER_CHUNK_TIMEOUT_MS = 60_000;
+const OPENROUTER_CONNECT_TIMEOUT_MS = 40_000;
+const OPENROUTER_FIRST_TOKEN_TIMEOUT_MS = 40_000;
+const OPENROUTER_CHUNK_TIMEOUT_MS = 30_000;
 const OPENROUTER_IMAGE_TIMEOUT_MS = 90_000;
 
 const HTTP_ERROR_FACTORIES: ReadonlyMap<number, () => DomainException> =
@@ -87,6 +88,7 @@ export class OpenRouterAdapter implements AiProviderAdapter {
       defaultProviderModelId: request.providerModelId,
       defaultCostUsd: null,
       abortSignal: request.abortSignal,
+      firstTokenTimeoutMs: OPENROUTER_FIRST_TOKEN_TIMEOUT_MS,
       chunkTimeoutMs: OPENROUTER_CHUNK_TIMEOUT_MS,
       createStreamError: () =>
         new ProviderErrorException('OpenRouter stream interrupted or timed out'),

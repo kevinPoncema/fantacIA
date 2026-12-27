@@ -12,6 +12,10 @@ export class ChatGenerationLockService {
     this.activeChatLocks.add(chatId);
   }
 
+  isLocked(chatId: string): boolean {
+    return this.activeChatLocks.has(chatId);
+  }
+
   releaseLock(chatId: string): void {
     this.activeChatLocks.delete(chatId);
   }

@@ -37,6 +37,7 @@ const activePanelTab = ref<'state' | 'scene' | 'usage' | 'memory'>('state');
 const showDiceModal = ref(false);
 const showModelModal = ref(false);
 const isSavingModel = ref(false);
+const isCompactingMemory = ref(false);
 const showRevertWarningModal = ref(false);
 const pendingRevertAction = ref<(() => Promise<void>) | null>(null);
 
@@ -240,13 +241,26 @@ async function handleSaveModel(payload: {
 }
 
 async function handleCompactMemory(): Promise<void> {
+  if (isCompactingMemory.value || stream.isStreaming.value) return;
+  isCompactingMemory.value = true;
   try {
     const created = await chatsStore.compactMemory(chatId.value);
     toastStore.success(created ? 'Memoria compactada correctamente.' : 'Aún no hay suficientes mensajes antiguos.');
   } catch (error) {
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo compactar la memoria.');
+  } finally {
+    isCompactingMemory.value = false;
   }
 }
+
+watch(
+  () => [isSidePanelOpen.value, activePanelTab.value] as const,
+  ([isOpen, tab]) => {
+    if (isOpen && tab === 'memory') {
+      void chatsStore.loadSummaries(chatId.value).catch(() => {});
+    }
+  },
+);
 
 onMounted(loadWorkspace);
 onUnmounted(() => {
@@ -510,10 +524,11 @@ onUnmounted(() => {
         <div v-else class="flex flex-col gap-3">
           <button
             type="button"
-            class="w-full py-2 rounded-sm border border-outline-variant bg-surface-container-high hover:bg-surface-bright text-label-md text-on-surface"
+            class="w-full py-2 rounded-sm border border-outline-variant bg-surface-container-high hover:bg-surface-bright text-label-md text-on-surface disabled:opacity-50 disabled:cursor-not-allowed"
+            :disabled="isCompactingMemory || stream.isStreaming.value"
             @click="handleCompactMemory"
           >
-            Compactar memoria ahora
+            {{ isCompactingMemory ? 'Compactando memoria...' : 'Compactar memoria ahora' }}
           </button>
           <div v-if="chatsStore.summaries.length === 0" class="text-body-sm text-on-surface-variant italic">
             Sin resúmenes episódicos todavía.

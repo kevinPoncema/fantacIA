@@ -23,6 +23,7 @@ import { MessageRepository } from '../../shared/repositories/message.repository'
 import { AiCredentialResolverService } from '../../shared/services/ai-credential-resolver.service';
 import { ChatBaseService } from '../../shared/services/chat-base.service';
 import { ChatGenerationLockService } from '../../shared/services/chat-generation-lock.service';
+import { MemoryCompactionService } from '../../shared/services/memory-compaction.service';
 import { TurnStreamSupportService } from '../../shared/services/turn-stream-support.service';
 import type {
   CreateStandardChatDto,
@@ -50,6 +51,7 @@ export class CharacterChatTurnService {
     private readonly generationLockService: ChatGenerationLockService,
     private readonly aiCredentialResolverService: AiCredentialResolverService,
     private readonly turnStreamSupportService: TurnStreamSupportService,
+    private readonly memoryCompactionService: MemoryCompactionService,
     private readonly aiService: AiService,
     private readonly promptBuilderService: PromptBuilderService,
   ) {}
@@ -288,11 +290,12 @@ export class CharacterChatTurnService {
   ): Promise<void> {
     const lockedContext = await this.validateAndLockStandardChat(userId, chatId);
     let sseSession: SseStreamSession | null = null;
+    let shouldScheduleCompaction = false;
 
     try {
       const preparedContext = await prepareTurn(lockedContext);
       sseSession = openStream();
-      await this.executePreparedTurn(
+      shouldScheduleCompaction = await this.executePreparedTurn(
         preparedContext,
         sseSession.sendEvent,
         sseSession.abortSignal,
@@ -300,6 +303,12 @@ export class CharacterChatTurnService {
     } finally {
       sseSession?.close();
       this.generationLockService.releaseLock(chatId);
+      if (shouldScheduleCompaction) {
+        this.memoryCompactionService.scheduleAutoCompactionIfNeeded(
+          userId,
+          chatId,
+        );
+      }
     }
   }
 
@@ -307,7 +316,7 @@ export class CharacterChatTurnService {
     preparedContext: PreparedStandardTurnContext,
     sendEvent: SseStreamSession['sendEvent'],
     abortSignal: AbortSignal,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const chatId = preparedContext.chat.id;
     const streamState = this.turnStreamSupportService.createEmptyStreamState();
     let primarySpeakerChatCharacterId: string | null = null;
@@ -345,6 +354,11 @@ export class CharacterChatTurnService {
         streamState,
         sendEvent,
       });
+      return (
+        !abortSignal.aborted &&
+        streamState.generatedText.trim().length > 0 &&
+        streamState.finishReason === 'stop'
+      );
     } catch (caughtError: unknown) {
       await this.turnStreamSupportService.handleTurnStreamFailure({
         chatId,
@@ -356,6 +370,7 @@ export class CharacterChatTurnService {
         caughtError,
         sendEvent,
       });
+      return false;
     }
   }
 

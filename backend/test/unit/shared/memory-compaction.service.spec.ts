@@ -141,4 +141,44 @@ describe('MemoryCompactionService', () => {
       service.compactMemory(TEST_USER_ID, TEST_CHAT_ID),
     ).rejects.toThrow(GenerationInProgressException);
   });
+
+  it('U-CHB-07: schedules background auto-compaction only when unsummarized messages reach threshold and lock is free', async () => {
+    const aboveThreshold = buildService({ messagesCount: 28 });
+    aboveThreshold.service.scheduleAutoCompactionIfNeeded(
+      TEST_USER_ID,
+      TEST_CHAT_ID,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(aboveThreshold.aiService.completeText).toHaveBeenCalledTimes(1);
+    expect(
+      aboveThreshold.memorySummaryRepository.createSummaryAndMarkMessages,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chatId: TEST_CHAT_ID,
+        startSequence: 1,
+        endSequence: 16,
+      }),
+      expect.arrayContaining(['msg-1', 'msg-16']),
+    );
+    expect(() => aboveThreshold.lockService.acquireLock(TEST_CHAT_ID)).not.toThrow();
+
+    const belowThreshold = buildService({ messagesCount: 20 });
+    belowThreshold.service.scheduleAutoCompactionIfNeeded(
+      TEST_USER_ID,
+      TEST_CHAT_ID,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(belowThreshold.aiService.completeText).not.toHaveBeenCalled();
+
+    const lockedService = buildService({ messagesCount: 30 });
+    lockedService.lockService.acquireLock(TEST_CHAT_ID);
+    lockedService.service.scheduleAutoCompactionIfNeeded(
+      TEST_USER_ID,
+      TEST_CHAT_ID,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(lockedService.aiService.completeText).not.toHaveBeenCalled();
+  });
 });

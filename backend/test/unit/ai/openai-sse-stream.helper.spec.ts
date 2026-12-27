@@ -331,4 +331,33 @@ describe('openai-sse-stream.helper', () => {
       ),
     ).rejects.toThrow(ProviderErrorException);
   });
+
+  it('U-SSE-13: enforces firstTokenTimeoutMs even when keep-alive comments or reasoning deltas arrive continuously', async () => {
+    const encoder = new TextEncoder();
+    let emitTimer: ReturnType<typeof setInterval> | undefined;
+    const keepAliveOnlyStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        emitTimer = setInterval(() => {
+          controller.enqueue(encoder.encode(': OPENROUTER PROCESSING\n\n'));
+        }, 15);
+      },
+      cancel() {
+        if (emitTimer) clearInterval(emitTimer);
+      },
+    });
+
+    await expect(
+      collectChunks(
+        parseOpenAiSseStream({
+          bodyStream: keepAliveOnlyStream,
+          defaultProviderModelId: 'test-model',
+          defaultCostUsd: null,
+          firstTokenTimeoutMs: 60,
+          chunkTimeoutMs: 500,
+        }),
+      ),
+    ).rejects.toThrow(ProviderErrorException);
+
+    if (emitTimer) clearInterval(emitTimer);
+  });
 });

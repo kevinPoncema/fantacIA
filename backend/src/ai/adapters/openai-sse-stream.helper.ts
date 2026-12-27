@@ -32,6 +32,7 @@ export interface ParseOpenAiSseOptions {
   defaultCostUsd: string | null;
   abortSignal?: AbortSignal;
   chunkTimeoutMs?: number;
+  firstTokenTimeoutMs?: number;
   createStreamError?: (caughtError: unknown) => DomainException;
 }
 
@@ -166,24 +167,53 @@ function buildFinalDoneChunk(abortSignal?: AbortSignal): AiStreamChunk {
   };
 }
 
+function resolveNextReadTimeoutMs(
+  hasReceivedVisibleToken: boolean,
+  firstTokenDeadlineMs: number | null,
+  chunkTimeoutMs: number | undefined,
+): number | undefined {
+  if (!hasReceivedVisibleToken && firstTokenDeadlineMs !== null) {
+    return firstTokenDeadlineMs - Date.now();
+  }
+  return chunkTimeoutMs;
+}
+
+function createTimeoutException(
+  reason: string,
+  createStreamError: ((caughtError: unknown) => DomainException) | undefined,
+): DomainException {
+  return createStreamError
+    ? createStreamError(reason)
+    : new ProviderErrorException(reason);
+}
+
 async function readChunkWithInactivityTimeout(
   reader: ReadableStreamDefaultReader<Uint8Array>,
-  chunkTimeoutMs: number | undefined,
+  timeoutMs: number | undefined,
   createStreamError: ((caughtError: unknown) => DomainException) | undefined,
 ): Promise<ReadableStreamReadResult<Uint8Array>> {
-  if (!chunkTimeoutMs || chunkTimeoutMs <= 0) {
+  if (timeoutMs === undefined) {
     return reader.read();
+  }
+  if (timeoutMs <= 0) {
+    await reader.cancel().catch(() => undefined);
+    throw createTimeoutException(
+      'AI stream first-token timeout',
+      createStreamError,
+    );
   }
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
       void reader.cancel().catch(() => undefined);
-      const timeoutError = createStreamError
-        ? createStreamError('Stream inactivity timeout')
-        : new ProviderErrorException('AI stream inactivity timeout');
-      reject(timeoutError);
-    }, chunkTimeoutMs);
+      reject(
+        createTimeoutException(
+          'AI stream inactivity timeout',
+          createStreamError,
+        ),
+      );
+    }, timeoutMs);
   });
 
   try {
@@ -217,9 +247,14 @@ export async function* parseOpenAiSseStream(
     defaultProviderModelId: options.defaultProviderModelId,
     defaultCostUsd: options.defaultCostUsd,
   };
+  const firstTokenDeadlineMs =
+    options.firstTokenTimeoutMs && options.firstTokenTimeoutMs > 0
+      ? Date.now() + options.firstTokenTimeoutMs
+      : null;
 
   let bufferedText = '';
   let hasEmittedDone = false;
+  let hasReceivedVisibleToken = false;
 
   try {
     while (true) {
@@ -229,9 +264,14 @@ export async function* parseOpenAiSseStream(
         return;
       }
 
+      const nextTimeoutMs = resolveNextReadTimeoutMs(
+        hasReceivedVisibleToken,
+        firstTokenDeadlineMs,
+        options.chunkTimeoutMs,
+      );
       const readResult = await readChunkWithInactivityTimeout(
         reader,
-        options.chunkTimeoutMs,
+        nextTimeoutMs,
         options.createStreamError,
       );
       if (readResult.done) {
@@ -243,6 +283,10 @@ export async function* parseOpenAiSseStream(
       bufferedText = remainingText;
 
       const parsedChunks = parseLinesBatch(completeLines, parseContext);
+      // Solo un token visible desactiva el reloj de TTFT; keep-alives o razonamiento oculto no lo reinician.
+      hasReceivedVisibleToken =
+        hasReceivedVisibleToken ||
+        parsedChunks.some((streamChunk) => streamChunk.type === 'token');
       hasEmittedDone =
         hasEmittedDone ||
         parsedChunks.some((streamChunk) => streamChunk.type === 'done');

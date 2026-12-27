@@ -24,6 +24,7 @@ import { MessageRepository } from '../../shared/repositories/message.repository'
 import { AiCredentialResolverService } from '../../shared/services/ai-credential-resolver.service';
 import { ChatBaseService } from '../../shared/services/chat-base.service';
 import { ChatGenerationLockService } from '../../shared/services/chat-generation-lock.service';
+import { MemoryCompactionService } from '../../shared/services/memory-compaction.service';
 import {
   type LoadedSharedTurnContext,
   TurnStreamSupportService,
@@ -66,6 +67,7 @@ export class RoleplayTurnService {
     private readonly generationLockService: ChatGenerationLockService,
     private readonly aiCredentialResolverService: AiCredentialResolverService,
     private readonly turnStreamSupportService: TurnStreamSupportService,
+    private readonly memoryCompactionService: MemoryCompactionService,
     private readonly aiService: AiService,
     private readonly promptBuilderService: PromptBuilderService,
   ) {}
@@ -393,11 +395,12 @@ export class RoleplayTurnService {
   ): Promise<void> {
     const lockedContext = await this.validateAndLockRoleplayChat(userId, chatId);
     let sseSession: SseStreamSession | null = null;
+    let shouldScheduleCompaction = false;
 
     try {
       const preparedContext = await prepareTurn(lockedContext);
       sseSession = openStream();
-      await this.executePreparedTurn(
+      shouldScheduleCompaction = await this.executePreparedTurn(
         preparedContext,
         sseSession.sendEvent,
         sseSession.abortSignal,
@@ -405,6 +408,12 @@ export class RoleplayTurnService {
     } finally {
       sseSession?.close();
       this.generationLockService.releaseLock(chatId);
+      if (shouldScheduleCompaction) {
+        this.memoryCompactionService.scheduleAutoCompactionIfNeeded(
+          userId,
+          chatId,
+        );
+      }
     }
   }
 
@@ -412,7 +421,7 @@ export class RoleplayTurnService {
     preparedContext: PreparedRoleplayTurnContext,
     sendEvent: SseStreamSession['sendEvent'],
     abortSignal: AbortSignal,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const chatId = preparedContext.chat.id;
     const streamState = this.turnStreamSupportService.createEmptyStreamState();
     let gmChatCharacterId: string | null = null;
@@ -493,6 +502,11 @@ export class RoleplayTurnService {
         rpgEvent: patchOutcome.rpgEvent,
         sendEvent,
       });
+      return (
+        !abortSignal.aborted &&
+        streamState.generatedText.trim().length > 0 &&
+        streamState.finishReason === 'stop'
+      );
     } catch (caughtError: unknown) {
       await this.turnStreamSupportService.handleTurnStreamFailure({
         chatId,
@@ -504,6 +518,7 @@ export class RoleplayTurnService {
         caughtError,
         sendEvent,
       });
+      return false;
     }
   }
 

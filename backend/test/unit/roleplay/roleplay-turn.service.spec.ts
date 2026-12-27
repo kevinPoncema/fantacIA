@@ -24,6 +24,7 @@ import type { CharacterService } from '../../../src/shared/services/character.se
 import type { ChatBaseService } from '../../../src/shared/services/chat-base.service';
 import { ChatGenerationLockService } from '../../../src/shared/services/chat-generation-lock.service';
 import { LorebookMatcherService } from '../../../src/shared/services/lorebook-matcher.service';
+import type { MemoryCompactionService } from '../../../src/shared/services/memory-compaction.service';
 import { TurnStreamSupportService } from '../../../src/shared/services/turn-stream-support.service';
 import {
   buildCharacterEntity,
@@ -296,6 +297,9 @@ describe('RoleplayTurnService', () => {
         resolveDecryptedApiKey: jest.fn().mockResolvedValue('sk-or-test'),
       } as unknown as AiCredentialResolverService,
       turnStreamSupportService,
+      {
+        scheduleAutoCompactionIfNeeded: jest.fn(),
+      } as unknown as MemoryCompactionService,
       aiService,
       new PromptBuilderService(),
     );
