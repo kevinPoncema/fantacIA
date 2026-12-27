@@ -115,8 +115,17 @@ export class PromptBuilderService {
       inputBudgetTokens - usedSystemTokens,
     );
 
+    const existingSystemContents = new Set(
+      systemLayers.map((layer) => layer.content.trim()),
+    );
+    const deduplicatedRecentMessages = input.recentMessages.filter(
+      (entry) =>
+        entry.senderRole !== 'system' ||
+        !existingSystemContents.has(entry.content.trim()),
+    );
+
     const windowedMessages = this.selectRecentMessagesWithinBudget(
-      input.recentMessages,
+      deduplicatedRecentMessages,
       remainingBudgetTokens,
     );
 
@@ -144,9 +153,7 @@ export class PromptBuilderService {
     mode: 'standard_chat' | 'roleplay_game',
     characters: PromptCharacterContext[],
   ): AiChatMessage | null {
-    const activeCharacters = characters.filter(
-      (character) => character.isActiveInScene,
-    );
+    const activeCharacters = this.deduplicateActiveCharacters(characters);
     if (activeCharacters.length === 0) {
       return null;
     }
@@ -171,6 +178,27 @@ export class PromptBuilderService {
       role: 'system',
       content: `${modeDirective}\n\n${characterSections.join('\n\n')}`,
     };
+  }
+
+  private deduplicateActiveCharacters(
+    characters: PromptCharacterContext[],
+  ): PromptCharacterContext[] {
+    const seenKeys = new Set<string>();
+    const uniqueCharacters: PromptCharacterContext[] = [];
+
+    for (const character of characters) {
+      if (!character.isActiveInScene) {
+        continue;
+      }
+      const dedupeKey = `${character.name.trim().toLowerCase()}::${character.roleInChat}`;
+      if (seenKeys.has(dedupeKey)) {
+        continue;
+      }
+      seenKeys.add(dedupeKey);
+      uniqueCharacters.push(character);
+    }
+
+    return uniqueCharacters;
   }
 
   private buildPersonaLayer(
