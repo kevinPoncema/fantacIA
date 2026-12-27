@@ -111,6 +111,7 @@ const RING_CLASSES: Record<NonNullable<typeof props.accent>, string> = {
       :alt="name"
       class="w-full h-full object-cover"
       loading="lazy"
+      referrerpolicy="no-referrer"
       @error="hasLoadError = true"
     />
     <span

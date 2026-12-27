@@ -81,7 +81,7 @@ async function handleSave(): Promise<void> {
     };
     if (editingPersona.value) {
       await personasStore.updatePersona(editingPersona.value.id, payload);
-      toastStore.success('Identidad actualizada (los chats existentes conservan su snapshot).');
+      toastStore.success('Identidad actualizada (los chats existentes conservan su copia original).');
     } else {
       await personasStore.createPersona(payload);
       toastStore.success('Identidad creada correctamente.');
@@ -158,7 +158,7 @@ onMounted(() => {
           <span class="font-headline text-title-lg text-on-surface">Tu identidad en la historia</span>
         </div>
         <p class="mt-1 text-body-sm text-on-surface-variant">
-          Quién te representa dentro de fantacIA (se congela como <code class="font-mono text-[11px]">personaSnapshot</code>).
+          Quién te representa dentro de fantacIA (se guarda una copia en cada partida nueva).
         </p>
       </button>
 
@@ -375,6 +375,8 @@ onMounted(() => {
     <Teleport to="body">
       <div
         v-if="isModalOpen"
+        role="dialog"
+        aria-modal="true"
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
         @click.self="isModalOpen = false"
       >
@@ -398,15 +400,22 @@ onMounted(() => {
           </div>
 
           <div>
-            <label class="block text-label-md text-on-surface-variant mb-1">Género</label>
-            <select
+            <label class="block text-label-md text-on-surface-variant mb-1">Pronombres o género (opcional)</label>
+            <input
               v-model="draftPronouns"
+              maxlength="40"
+              list="persona-pronouns-suggestions"
+              placeholder="Ej. él, ella, elle, Hombre, Mujer..."
               class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md text-on-surface"
-            >
-              <option value="">Selecciona género...</option>
-              <option value="Hombre">Hombre</option>
-              <option value="Mujer">Mujer</option>
-            </select>
+            />
+            <datalist id="persona-pronouns-suggestions">
+              <option value="él" />
+              <option value="ella" />
+              <option value="elle" />
+              <option value="Hombre" />
+              <option value="Mujer" />
+              <option value="No binario" />
+            </datalist>
           </div>
 
           <div>
@@ -442,7 +451,7 @@ onMounted(() => {
     <ConfirmModal
       :open="personaToDelete !== null"
       title="Eliminar identidad"
-      :message="`¿Eliminar '${personaToDelete?.name}'? Los chats existentes conservarán su snapshot textual.`"
+      :message="`¿Eliminar '${personaToDelete?.name}'? Los chats existentes conservarán la copia guardada al iniciar.`"
       confirm-label="Eliminar"
       tone="danger"
       @cancel="personaToDelete = null"

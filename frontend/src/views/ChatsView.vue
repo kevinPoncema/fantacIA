@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import { ApiClientError } from '@/api/http-client';
 import { backupApi } from '@/api/media-backup.api';
 import CharacterAvatar from '@/components/CharacterAvatar.vue';
@@ -11,7 +10,6 @@ import { useCatalogStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
 import type { ChatListItem, ChatMode } from '@/types/api.types';
 
-const router = useRouter();
 const chatsStore = useChatsStore();
 const catalogStore = useCatalogStore();
 const toastStore = useToastStore();
@@ -33,12 +31,10 @@ async function fetchChats(): Promise<void> {
   }
 }
 
-function openChat(chat: ChatListItem): void {
-  const path =
-    chat.mode === 'roleplay_game'
-      ? `/chats/${chat.id}/roleplay`
-      : `/chats/${chat.id}/chat`;
-  void router.push(path);
+function getChatRoute(chat: ChatListItem): string {
+  return chat.mode === 'roleplay_game'
+    ? `/chats/${chat.id}/roleplay`
+    : `/chats/${chat.id}/chat`;
 }
 
 async function handleExportChat(chat: ChatListItem): Promise<void> {
@@ -194,11 +190,11 @@ onMounted(() => {
 
     <!-- Chat Grid -->
     <div v-else class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-      <article
+      <RouterLink
         v-for="chat in chatsStore.chats"
         :key="chat.id"
-        class="group rounded-lg border border-outline-variant bg-surface-container hover:border-outline-focus hover:bg-surface-container-high transition-all p-4 cursor-pointer flex flex-col gap-3"
-        @click="openChat(chat)"
+        :to="getChatRoute(chat)"
+        class="group rounded-lg border border-outline-variant bg-surface-container hover:border-outline-focus hover:bg-surface-container-high transition-all p-4 flex flex-col gap-3"
       >
         <div class="flex items-start gap-3.5">
           <CharacterAvatar
@@ -230,7 +226,7 @@ onMounted(() => {
             <h3 class="mt-1.5 font-headline text-title-lg text-on-surface truncate group-hover:text-primary transition-colors">
               {{ chat.title || chat.characters.map((entry) => entry.name).join(', ') || 'Sin título' }}
             </h3>
-            <p class="text-body-sm text-on-surface-variant truncate">
+            <p v-if="chat.title" class="text-body-sm text-on-surface-variant truncate">
               {{ chat.characters.map((entry) => entry.name).join(' · ') || 'Sin personajes vinculados' }}
             </p>
           </div>
@@ -240,7 +236,7 @@ onMounted(() => {
           <span class="font-mono text-[11px] text-on-surface-variant truncate">
             {{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}
           </span>
-          <div class="flex items-center gap-1" @click.stop>
+          <div class="flex items-center gap-1" @click.stop.prevent>
             <button
               type="button"
               class="p-1.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-bright transition-colors"
@@ -259,7 +255,7 @@ onMounted(() => {
             </button>
           </div>
         </div>
-      </article>
+      </RouterLink>
     </div>
 
     <ConfirmModal

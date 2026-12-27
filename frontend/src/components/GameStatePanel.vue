@@ -91,7 +91,7 @@ async function saveEdits(): Promise<void> {
     <!-- Header Action -->
     <div class="flex items-center justify-between">
       <span class="text-label-sm uppercase tracking-wider text-secondary font-semibold">
-        Ficha viva (GameState)
+        Ficha viva de partida
       </span>
       <button
         v-if="!isEditing"

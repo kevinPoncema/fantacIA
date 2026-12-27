@@ -118,13 +118,36 @@ export function useChatStream(mode: ChatMode) {
     content: string,
     rollToken?: string,
     onCompleted?: () => void,
+    optimisticDiceRoll?: RpgEventPayload['diceRoll'],
   ): Promise<void> {
+    const trimmedContent = content.trim();
+    const lastSequence = chatsStore.messages.reduce(
+      (maxSeq, entry) => Math.max(maxSeq, entry.sequence),
+      0,
+    );
+    chatsStore.messages.push({
+      id: `optimistic-user-${Date.now()}`,
+      chatId,
+      chatCharacterId: null,
+      sequence: lastSequence + 1,
+      senderRole: 'user',
+      content: trimmedContent,
+      status: 'valid',
+      providerModelId: null,
+      promptTokens: null,
+      completionTokens: null,
+      estimatedCostUsd: null,
+      rpgEvent: optimisticDiceRoll ? { diceRoll: optimisticDiceRoll } : null,
+      isSummarized: false,
+      createdAt: new Date().toISOString(),
+    });
+
     return runStream(
       chatId,
       (signal, callbacks) =>
         mode === 'roleplay_game'
-          ? roleplayApi.streamTurn(chatId, content, rollToken, signal, callbacks)
-          : characterChatApi.streamMessage(chatId, content, signal, callbacks),
+          ? roleplayApi.streamTurn(chatId, trimmedContent, rollToken, signal, callbacks)
+          : characterChatApi.streamMessage(chatId, trimmedContent, signal, callbacks),
       onCompleted,
     );
   }

@@ -150,7 +150,7 @@ onMounted(() => {
       </div>
 
       <!-- Tag chips -->
-      <div v-if="tagsStore.tags.length > 0" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div v-if="tagsStore.tags.length > 0" class="flex flex-wrap items-center gap-1.5 pb-1">
         <button
           type="button"
           class="px-2.5 py-1 rounded-xs border text-[12px] whitespace-nowrap transition-colors"
@@ -251,11 +251,11 @@ onMounted(() => {
               </div>
             </div>
 
-            <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 flex-1 leading-relaxed">
+            <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 leading-relaxed">
               {{ character.introduction }}
             </p>
 
-            <div class="px-4 py-3 mt-3 border-t border-outline-variant/60 flex flex-wrap gap-1.5">
+            <div class="px-4 py-3 mt-auto border-t border-outline-variant/60 flex flex-wrap gap-1.5">
               <span
                 v-for="tag in character.tags.slice(0, 3)"
                 :key="tag.id"
@@ -277,7 +277,9 @@ onMounted(() => {
             <span class="material-symbols-outlined text-primary text-[22px]">public</span>
             De la comunidad
           </h2>
-          <span class="font-mono text-mono-sm text-on-surface-variant">{{ communityCharactersInList.length }}</span>
+          <span class="font-mono text-mono-sm text-on-surface-variant">
+            {{ communityCharactersInList.length }}
+          </span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -313,11 +315,11 @@ onMounted(() => {
               </div>
             </div>
 
-            <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 flex-1 leading-relaxed">
+            <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 leading-relaxed">
               {{ character.introduction }}
             </p>
 
-            <div class="px-4 py-3 mt-3 border-t border-outline-variant/60 flex flex-wrap gap-1.5">
+            <div class="px-4 py-3 mt-auto border-t border-outline-variant/60 flex flex-wrap gap-1.5">
               <span
                 v-for="tag in character.tags.slice(0, 3)"
                 :key="tag.id"
@@ -380,11 +382,11 @@ onMounted(() => {
           </div>
         </div>
 
-        <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 flex-1 leading-relaxed">
+        <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 leading-relaxed">
           {{ character.introduction }}
         </p>
 
-        <div class="px-4 py-3 mt-3 border-t border-outline-variant/60 flex flex-wrap gap-1.5">
+        <div class="px-4 py-3 mt-auto border-t border-outline-variant/60 flex flex-wrap gap-1.5">
           <span
             v-for="tag in character.tags.slice(0, 3)"
             :key="tag.id"
@@ -414,7 +416,7 @@ onMounted(() => {
         Anterior
       </button>
       <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-        Página {{ charactersStore.paginationMeta.page }} de {{ charactersStore.paginationMeta.totalPages }}
+        Página {{ charactersStore.paginationMeta.page }} de {{ charactersStore.paginationMeta.totalPages }} · {{ charactersStore.paginationMeta.total }} en total
       </span>
       <button
         type="button"

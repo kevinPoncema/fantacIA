@@ -21,7 +21,7 @@ const KIND_ICONS: Record<ToastKind, { name: string; colorClass: string }> = {
 <template>
   <Teleport to="body">
     <div
-      class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"
+      class="fixed bottom-20 lg:bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"
       aria-live="polite"
     >
       <TransitionGroup name="toast">

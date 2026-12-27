@@ -12,7 +12,7 @@ import ModelSwitcherModal from '@/components/ModelSwitcherModal.vue';
 import SceneCharactersPanel from '@/components/SceneCharactersPanel.vue';
 import StreamStatusBar from '@/components/StreamStatusBar.vue';
 import { useChatStream } from '@/composables/useChatStream';
-import { formatCostUsd, formatTokenCount, getDiceBiasLabel, getDiceOutcomeLabel } from '@/composables/useFormatters';
+import { formatCostUsd, formatTokenCount, getDiceBiasLabel, getDiceOutcomeLabel, parseNarrativeSegments } from '@/composables/useFormatters';
 import { useChatsStore, useRoleplayStore } from '@/stores/chat.store';
 import { useCatalogStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
@@ -56,6 +56,17 @@ const lastAssistantMessageId = computed(() => {
   if (last && last.senderRole === 'assistant') return last.id;
   return null;
 });
+
+const canRetryLastUser = computed(() => {
+  const last = chatsStore.messages[chatsStore.messages.length - 1];
+  return Boolean(last && last.senderRole === 'user' && last.status === 'valid');
+});
+
+const hasPrecedingUserMessage = computed(() =>
+  chatsStore.messages.some((msg) => msg.senderRole === 'user' && msg.status === 'valid'),
+);
+
+const draftSegments = computed(() => parseNarrativeSegments(stream.draftContent.value));
 
 function findSpeaker(chatCharacterId: string | null): ChatCharacterSummary | null {
   if (!chat.value || !chatCharacterId) return gameMasterSpeaker.value;
@@ -103,10 +114,16 @@ async function loadWorkspace(): Promise<void> {
 async function handleSend(): Promise<void> {
   const trimmed = messageDraft.value.trim();
   if (!trimmed || stream.isStreaming.value) return;
-  const rollToken = roleplayStore.pendingRoll?.rollToken;
+  const attachedRoll = roleplayStore.pendingRoll;
   messageDraft.value = '';
   roleplayStore.clearPendingRoll();
-  await stream.sendNewTurn(chatId.value, trimmed, rollToken);
+  await stream.sendNewTurn(
+    chatId.value,
+    trimmed,
+    attachedRoll?.rollToken,
+    undefined,
+    attachedRoll?.diceRoll ?? null,
+  );
 }
 
 function handleRollAttached(roll: SignedDiceRollResponse): void {
@@ -208,8 +225,8 @@ onUnmounted(() => {
               @click="showModelModal = true"
             >
               <span class="shrink-0">Modelo:</span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-secondary/45 bg-secondary/10 hover:bg-secondary/20 text-secondary font-mono font-medium truncate">
-                {{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-secondary/45 bg-secondary/10 hover:bg-secondary/20 text-secondary font-mono font-medium min-w-0">
+                <span class="truncate">{{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}</span>
                 <span class="material-symbols-outlined text-[13px] shrink-0">swap_horiz</span>
               </span>
               <span class="hidden sm:inline shrink-0 opacity-80">· Dado {{ getDiceBiasLabel(chat.diceBiasMode) }}</span>
@@ -221,6 +238,8 @@ onUnmounted(() => {
           <button
             type="button"
             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm border border-secondary/40 bg-secondary/10 text-secondary hover:bg-secondary/20 text-label-md"
+            title="Tirar dado"
+            aria-label="Tirar dado"
             @click="showDiceModal = true"
           >
             <span class="material-symbols-outlined text-[18px]">casino</span>
@@ -229,6 +248,8 @@ onUnmounted(() => {
           <button
             type="button"
             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm border border-outline-variant bg-surface-container hover:bg-surface-container-high text-label-md text-on-surface"
+            title="Abrir ficha de partida"
+            aria-label="Abrir ficha de partida"
             @click="isSidePanelOpen = !isSidePanelOpen"
           >
             <span class="material-symbols-outlined text-[18px]">shield</span>
@@ -247,6 +268,8 @@ onUnmounted(() => {
             :speaker="findSpeaker(message.chatCharacterId)"
             :is-last-user-message="message.id === lastUserMessageId"
             :is-last-assistant-message="message.id === lastAssistantMessageId"
+            :can-retry="message.id === lastUserMessageId && canRetryLastUser"
+            :can-regenerate="message.id === lastAssistantMessageId && hasPrecedingUserMessage"
             :is-streaming="stream.isStreaming.value"
             is-roleplay
             @edit="handleEditLastUser"
@@ -258,7 +281,10 @@ onUnmounted(() => {
           <div v-if="stream.isStreaming.value && stream.draftContent.value" class="flex gap-3 items-start">
             <CharacterAvatar :src="gameMasterSpeaker?.avatarUrl ?? null" :name="gameMasterSpeaker?.name ?? 'GM'" size="sm" shape="circle" accent="secondary" />
             <div class="rounded-lg rounded-tl-xs border border-secondary/40 bg-surface-container px-4 py-3 text-body-lg leading-[1.68] whitespace-pre-wrap max-w-[82%]">
-              {{ stream.draftContent.value }}<span class="inline-block w-2 h-4 bg-secondary animate-pulse ml-0.5 align-middle" />
+              <template v-for="(segment, index) in draftSegments" :key="index">
+                <em v-if="segment.isAction" class="italic text-narrative-action">{{ segment.text }}</em>
+                <span v-else>{{ segment.text }}</span>
+              </template><span class="inline-block w-2 h-4 bg-secondary animate-pulse ml-0.5 align-middle" />
             </div>
           </div>
 
@@ -394,7 +420,7 @@ onUnmounted(() => {
           >
             <p class="font-mono text-[11px] text-on-surface truncate">{{ row.providerModelId }}</p>
             <p class="mt-1 font-mono text-[11px] text-on-surface-variant">
-              {{ row.messageCount }} turnos · {{ formatCostUsd(row.estimatedCostUsd) }}
+              {{ row.messageCount }} {{ row.messageCount === 1 ? 'turno' : 'turnos' }} · {{ formatCostUsd(row.estimatedCostUsd) }}
             </p>
           </div>
         </div>
@@ -444,7 +470,7 @@ onUnmounted(() => {
     <ConfirmModal
       :open="showRevertWarningModal"
       title="Advertencia de reversión"
-      message="Realizaste cambios manuales en la ficha durante este turno. Al editar o regenerar, la ficha se restaurará al snapshot previo del turno."
+      message="Realizaste cambios manuales en la ficha durante este turno. Al editar o regenerar, la ficha se restaurará al estado previo del turno."
       confirm-label="Restaurar y continuar"
       tone="warning"
       @cancel="showRevertWarningModal = false; pendingRevertAction = null"

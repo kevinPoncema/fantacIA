@@ -91,7 +91,16 @@ export function parseNarrativeSegments(content: string): NarrativeSegment[] {
   }
 
   if (lastIndex < content.length) {
-    segments.push({ text: content.slice(lastIndex), isAction: false });
+    const tail = content.slice(lastIndex);
+    const trailingOpenAction = tail.match(/^([\s\S]*?)\*([^*\n]+)$/);
+    if (trailingOpenAction) {
+      if (trailingOpenAction[1]) {
+        segments.push({ text: trailingOpenAction[1], isAction: false });
+      }
+      segments.push({ text: trailingOpenAction[2] ?? '', isAction: true });
+    } else {
+      segments.push({ text: tail, isAction: false });
+    }
   }
 
   return segments.length > 0 ? segments : [{ text: content, isAction: false }];

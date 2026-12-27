@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings-catalog.store';
@@ -80,9 +80,15 @@ async function handleLogout(): Promise<void> {
   await router.push('/auth');
 }
 
-onMounted(() => {
-  void settingsStore.loadSettings().catch(() => {});
-});
+watch(
+  () => authStore.isAuthenticated,
+  (isAuth) => {
+    if (isAuth) {
+      void settingsStore.loadSettings().catch(() => {});
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

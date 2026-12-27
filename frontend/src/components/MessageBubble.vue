@@ -15,6 +15,8 @@ const props = withDefaults(
     speaker?: ChatCharacterSummary | null;
     isLastUserMessage?: boolean;
     isLastAssistantMessage?: boolean;
+    canRetry?: boolean;
+    canRegenerate?: boolean;
     isStreaming?: boolean;
     isRoleplay?: boolean;
   }>(),
@@ -22,6 +24,8 @@ const props = withDefaults(
     speaker: null,
     isLastUserMessage: false,
     isLastAssistantMessage: false,
+    canRetry: false,
+    canRegenerate: false,
     isStreaming: false,
     isRoleplay: false,
   },
@@ -203,7 +207,7 @@ function submitEdit(): void {
         </button>
 
         <button
-          v-if="isUser && isLastUserMessage && !isStreaming && !isLastAssistantMessage"
+          v-if="isUser && isLastUserMessage && canRetry && !isStreaming"
           type="button"
           class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-sans text-secondary hover:bg-secondary/10 transition-colors"
           @click="emit('retry')"
@@ -223,7 +227,7 @@ function submitEdit(): void {
         </button>
 
         <button
-          v-if="!isUser && isLastAssistantMessage && !isStreaming"
+          v-if="!isUser && isLastAssistantMessage && canRegenerate && !isStreaming"
           type="button"
           class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-sans hover:text-on-surface hover:bg-surface-container-high transition-colors"
           @click="emit('regenerate')"

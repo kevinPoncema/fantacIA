@@ -451,19 +451,25 @@ onMounted(async () => {
 
       <div class="rounded-md border border-outline-variant bg-surface-container-lowest p-4 flex flex-col gap-3">
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <input
-            v-model="loreTitle"
-            placeholder="Título (ej. El Sello de Ceniza)"
-            class="sm:col-span-3 rounded-sm border border-outline-variant bg-surface-container px-3 py-2 text-body-sm text-on-surface"
-          />
-          <input
-            v-model.number="lorePriority"
-            type="number"
-            min="1"
-            max="100"
-            placeholder="Prioridad"
-            class="rounded-sm border border-outline-variant bg-surface-container px-3 py-2 text-body-sm font-mono text-on-surface"
-          />
+          <label class="sm:col-span-3 flex flex-col gap-1">
+            <span class="text-label-md text-on-surface-variant">Título de la regla</span>
+            <input
+              v-model="loreTitle"
+              placeholder="Ej. El Sello de Ceniza"
+              class="w-full rounded-sm border border-outline-variant bg-surface-container px-3 py-2 text-body-sm text-on-surface"
+            />
+          </label>
+          <label class="flex flex-col gap-1" title="A mayor número, mayor prioridad al incluir reglas en el contexto">
+            <span class="text-label-md text-on-surface-variant">Prioridad (1–100)</span>
+            <input
+              v-model.number="lorePriority"
+              type="number"
+              min="1"
+              max="100"
+              placeholder="50"
+              class="w-full rounded-sm border border-outline-variant bg-surface-container px-3 py-2 text-body-sm font-mono text-on-surface"
+            />
+          </label>
         </div>
         <textarea
           v-model="loreContent"

@@ -141,17 +141,21 @@ export async function apiRequest<TResponse>(
   return (await response.json()) as TResponse;
 }
 
-export async function apiDownloadJson(path: string, fallbackFilename: string): Promise<void> {
+export async function apiDownloadJson(
+  path: string,
+  fallbackFilename: string,
+  skipRefreshRetry = false,
+): Promise<void> {
   const response = await fetch(path, {
     method: 'GET',
     credentials: 'include',
     headers: buildHeaders({}),
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && !skipRefreshRetry) {
     const refreshedToken = await refreshAccessTokenSilently();
     if (refreshedToken) {
-      return apiDownloadJson(path, fallbackFilename);
+      return apiDownloadJson(path, fallbackFilename, true);
     }
     onSessionExpiredCallback?.();
   }
@@ -175,17 +179,20 @@ export async function apiDownloadJson(path: string, fallbackFilename: string): P
   URL.revokeObjectURL(objectUrl);
 }
 
-export async function apiFetchAuthenticatedBlobUrl(path: string): Promise<string> {
+export async function apiFetchAuthenticatedBlobUrl(
+  path: string,
+  skipRefreshRetry = false,
+): Promise<string> {
   const response = await fetch(path, {
     method: 'GET',
     credentials: 'include',
     headers: buildHeaders({}),
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && !skipRefreshRetry) {
     const refreshedToken = await refreshAccessTokenSilently();
     if (refreshedToken) {
-      return apiFetchAuthenticatedBlobUrl(path);
+      return apiFetchAuthenticatedBlobUrl(path, true);
     }
     onSessionExpiredCallback?.();
   }

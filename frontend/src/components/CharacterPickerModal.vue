@@ -172,7 +172,7 @@ function handleToggle(character: CharacterRecord): void {
                 Todas
               </button>
               <button
-                v-for="tag in tagsStore.tags.slice(0, 8)"
+                v-for="tag in tagsStore.tags"
                 :key="tag.id"
                 type="button"
                 class="px-2.5 py-1 rounded-xs border text-[11px] transition-colors"

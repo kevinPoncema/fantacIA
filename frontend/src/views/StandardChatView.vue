@@ -9,7 +9,7 @@ import ModelSwitcherModal from '@/components/ModelSwitcherModal.vue';
 import SceneCharactersPanel from '@/components/SceneCharactersPanel.vue';
 import StreamStatusBar from '@/components/StreamStatusBar.vue';
 import { useChatStream } from '@/composables/useChatStream';
-import { formatCostUsd, formatTokenCount } from '@/composables/useFormatters';
+import { formatCostUsd, formatTokenCount, parseNarrativeSegments } from '@/composables/useFormatters';
 import { useChatsStore } from '@/stores/chat.store';
 import { useCatalogStore } from '@/stores/settings-catalog.store';
 import { useToastStore } from '@/stores/toast.store';
@@ -47,6 +47,17 @@ const lastAssistantMessageId = computed(() => {
   if (last && last.senderRole === 'assistant') return last.id;
   return null;
 });
+
+const canRetryLastUser = computed(() => {
+  const last = chatsStore.messages[chatsStore.messages.length - 1];
+  return Boolean(last && last.senderRole === 'user' && last.status === 'valid');
+});
+
+const hasPrecedingUserMessage = computed(() =>
+  chatsStore.messages.some((msg) => msg.senderRole === 'user' && msg.status === 'valid'),
+);
+
+const draftSegments = computed(() => parseNarrativeSegments(stream.draftContent.value));
 
 function findSpeaker(chatCharacterId: string | null): ChatCharacterSummary | null {
   if (!chat.value || !chatCharacterId) return primarySpeaker.value;
@@ -159,8 +170,8 @@ onMounted(loadWorkspace);
               @click="showModelModal = true"
             >
               <span class="shrink-0">Modelo:</span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary font-mono font-medium truncate">
-                {{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary font-mono font-medium min-w-0">
+                <span class="truncate">{{ catalogStore.getModelDisplayName(chat.activeProvider, chat.activeModelKey) }}</span>
                 <span class="material-symbols-outlined text-[13px] shrink-0">swap_horiz</span>
               </span>
             </button>
@@ -187,6 +198,8 @@ onMounted(loadWorkspace);
             :speaker="findSpeaker(message.chatCharacterId)"
             :is-last-user-message="message.id === lastUserMessageId"
             :is-last-assistant-message="message.id === lastAssistantMessageId"
+            :can-retry="message.id === lastUserMessageId && canRetryLastUser"
+            :can-regenerate="message.id === lastAssistantMessageId && hasPrecedingUserMessage"
             :is-streaming="stream.isStreaming.value"
             @edit="handleEditLastUser"
             @retry="stream.retryLastTurn(chatId)"
@@ -198,7 +211,10 @@ onMounted(loadWorkspace);
           <div v-if="stream.isStreaming.value && stream.draftContent.value" class="flex gap-3 items-start">
             <CharacterAvatar :src="primarySpeaker?.avatarUrl ?? null" :name="primarySpeaker?.name ?? 'IA'" size="sm" shape="circle" accent="primary" />
             <div class="rounded-lg rounded-tl-xs border border-primary/40 bg-surface-container px-4 py-3 text-body-lg leading-[1.68] whitespace-pre-wrap max-w-[82%]">
-              {{ stream.draftContent.value }}<span class="inline-block w-2 h-4 bg-primary animate-pulse ml-0.5 align-middle" />
+              <template v-for="(segment, index) in draftSegments" :key="index">
+                <em v-if="segment.isAction" class="italic text-narrative-action">{{ segment.text }}</em>
+                <span v-else>{{ segment.text }}</span>
+              </template><span class="inline-block w-2 h-4 bg-primary animate-pulse ml-0.5 align-middle" />
             </div>
           </div>
 
@@ -306,7 +322,7 @@ onMounted(loadWorkspace);
           >
             <p class="font-mono text-[11px] text-on-surface truncate">{{ row.providerModelId }}</p>
             <p class="mt-1 font-mono text-[11px] text-on-surface-variant">
-              {{ row.messageCount }} turnos · {{ formatCostUsd(row.estimatedCostUsd) }}
+              {{ row.messageCount }} {{ row.messageCount === 1 ? 'turno' : 'turnos' }} · {{ formatCostUsd(row.estimatedCostUsd) }}
             </p>
           </div>
         </div>
