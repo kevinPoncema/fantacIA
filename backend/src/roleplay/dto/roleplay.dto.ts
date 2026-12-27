@@ -112,6 +112,11 @@ export class UpdateGameStateDto {
   currentObjective?: string | null;
 
   @IsOptional()
+  @ValidateIf((_, candidateValue: unknown) => candidateValue !== null)
+  @IsString({ message: 'El escenario inicial debe ser texto.' })
+  initialScenario?: string | null;
+
+  @IsOptional()
   @IsArray({ message: 'Los atributos deben enviarse como una lista.' })
   @ValidateNested({ each: true })
   @Type(() => GameStateAttributeDto)

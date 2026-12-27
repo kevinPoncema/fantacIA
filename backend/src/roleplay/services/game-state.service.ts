@@ -23,6 +23,7 @@ export interface GameStateView {
   chatId: string;
   location: string | null;
   currentObjective: string | null;
+  initialScenario: string | null;
   attributes: GameStateAttribute[];
   inventory: GameStateInventoryItem[];
   npcNotes: GameStateNpcNote[];
@@ -216,6 +217,7 @@ export class GameStateService {
       chatId: gameState.chatId,
       location: gameState.location,
       currentObjective: gameState.currentObjective,
+      initialScenario: gameState.initialScenario ?? null,
       attributes: gameState.attributes,
       inventory: gameState.inventory,
       npcNotes: gameState.npcNotes,

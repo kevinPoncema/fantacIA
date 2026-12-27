@@ -50,6 +50,7 @@ export interface PromptDiceRollContext {
 export interface PromptGameStateContext {
   location?: string | null;
   currentObjective?: string | null;
+  initialScenario?: string | null;
   attributes: PromptCompactAttribute[];
   inventory: PromptCompactInventoryItem[];
   activeStatuses: string[];
@@ -273,6 +274,9 @@ export class PromptBuilderService {
   private buildGameStateLayer(gameState: PromptGameStateContext): AiChatMessage {
     const stateLines: string[] = ['Estado actual de la partida:'];
 
+    if (gameState.initialScenario) {
+      stateLines.push(`Escenario inicial: ${gameState.initialScenario}`);
+    }
     if (gameState.location) {
       stateLines.push(`Ubicación: ${gameState.location}`);
     }

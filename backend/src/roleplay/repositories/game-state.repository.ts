@@ -35,7 +35,9 @@ export interface CreateRoleplayBundleInput {
   diceBiasMode: DiceBiasMode;
   participants: CreateChatParticipantInput[];
   welcomeMessageContent: string | null;
-  initialGameState: MutableGameStateFields;
+  initialGameState: MutableGameStateFields & {
+    initialScenario?: string | null;
+  };
 }
 
 export interface InvalidateAndRestoreTurnInput {
@@ -100,6 +102,7 @@ export class GameStateRepository {
         chatId: savedChat.id,
         location: input.initialGameState.location,
         currentObjective: input.initialGameState.currentObjective,
+        initialScenario: input.initialGameState.initialScenario ?? null,
         attributes: input.initialGameState.attributes,
         inventory: input.initialGameState.inventory,
         npcNotes: input.initialGameState.npcNotes,

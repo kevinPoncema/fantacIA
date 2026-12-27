@@ -118,6 +118,7 @@ export class RoleplayTurnService {
       initialGameState: {
         location: dto.initialGameState?.location ?? null,
         currentObjective: dto.initialGameState?.currentObjective ?? null,
+        initialScenario: dto.initialGameState?.initialScenario?.trim() || null,
         attributes: dto.initialGameState?.attributes ?? [],
         inventory: dto.initialGameState?.inventory ?? [],
         npcNotes: dto.initialGameState?.npcNotes ?? [],
@@ -588,6 +589,7 @@ export class RoleplayTurnService {
       gameState: {
         location: currentGameState.location,
         currentObjective: currentGameState.currentObjective,
+        initialScenario: currentGameState.initialScenario,
         attributes: currentGameState.attributes.map((attribute) => ({
           name: attribute.name,
           currentValue: attribute.currentValue,
