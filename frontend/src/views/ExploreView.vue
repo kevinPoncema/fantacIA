@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { ApiClientError } from '@/api/http-client';
 import CharacterAvatar from '@/components/CharacterAvatar.vue';
+import { useAuthStore } from '@/stores/auth.store';
 import { useToastStore } from '@/stores/toast.store';
 import { useCharactersStore, useTagsStore } from '@/stores/world.store';
 import type { CharacterStatus, ChatMode } from '@/types/api.types';
 
+const PAGE_SIZE = 12;
+
+const authStore = useAuthStore();
 const charactersStore = useCharactersStore();
 const tagsStore = useTagsStore();
 const toastStore = useToastStore();
@@ -15,6 +19,15 @@ const statusFilter = ref<CharacterStatus>('active');
 const modeFilter = ref<'' | ChatMode>('');
 const selectedTagSlug = ref('');
 const searchQuery = ref('');
+const currentPage = ref(1);
+
+const myCharactersInList = computed(() =>
+  charactersStore.characters.filter((entry) => entry.creatorId === authStore.user?.id),
+);
+
+const communityCharactersInList = computed(() =>
+  charactersStore.characters.filter((entry) => entry.creatorId !== authStore.user?.id),
+);
 
 async function fetchCatalog(): Promise<void> {
   try {
@@ -24,19 +37,30 @@ async function fetchCatalog(): Promise<void> {
       suggestedMode: modeFilter.value || undefined,
       tag: selectedTagSlug.value || undefined,
       search: searchQuery.value.trim() || undefined,
-      limit: 40,
+      page: currentPage.value,
+      limit: PAGE_SIZE,
     });
   } catch (error) {
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo cargar el catálogo.');
   }
 }
 
-watch([scopeFilter, statusFilter, modeFilter, selectedTagSlug], fetchCatalog);
+watch([scopeFilter, statusFilter, modeFilter, selectedTagSlug], () => {
+  currentPage.value = 1;
+  void fetchCatalog();
+});
+
+watch(currentPage, () => {
+  void fetchCatalog();
+});
 
 let searchTimer: number | undefined;
 watch(searchQuery, () => {
   window.clearTimeout(searchTimer);
-  searchTimer = window.setTimeout(fetchCatalog, 260);
+  searchTimer = window.setTimeout(() => {
+    currentPage.value = 1;
+    void fetchCatalog();
+  }, 260);
 });
 
 onMounted(() => {
@@ -54,7 +78,7 @@ onMounted(() => {
           Explorar catálogo
         </h1>
         <p class="mt-1 text-body-md text-on-surface-variant">
-          Descubre personajes públicos y administra tus propias creaciones.
+          Descubre personajes de la comunidad y administra tus propias creaciones.
         </p>
       </div>
       <RouterLink
@@ -74,7 +98,7 @@ onMounted(() => {
           <button
             v-for="tab in [
               { value: 'all', label: 'Todos' },
-              { value: 'public', label: 'Públicos' },
+              { value: 'public', label: 'Comunidad' },
               { value: 'mine', label: 'Mis personajes' },
             ]"
             :key="tab.value"
@@ -177,7 +201,140 @@ onMounted(() => {
       </p>
     </div>
 
-    <!-- Cards Grid -->
+    <!-- Grouped View when scope === 'all' (Mine first, then Community) -->
+    <div v-else-if="scopeFilter === 'all'" class="mt-6 flex flex-col gap-8">
+      <section v-if="myCharactersInList.length > 0" class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface flex items-center gap-2">
+            <span class="material-symbols-outlined text-secondary text-[22px]">star</span>
+            Tus personajes
+          </h2>
+          <span class="font-mono text-mono-sm text-on-surface-variant">{{ myCharactersInList.length }}</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <RouterLink
+            v-for="character in myCharactersInList"
+            :key="character.id"
+            :to="`/characters/${character.id}`"
+            class="group rounded-lg border border-secondary/35 bg-surface-container hover:border-secondary hover:bg-surface-container-high transition-all overflow-hidden flex flex-col"
+          >
+            <div class="p-4 flex items-start gap-3">
+              <CharacterAvatar
+                :src="character.avatarUrl"
+                :name="character.name"
+                size="lg"
+                :accent="character.suggestedMode === 'roleplay_game' ? 'secondary' : 'primary'"
+              />
+              <div class="flex-1 min-w-0">
+                <h3 class="font-headline text-title-lg text-on-surface truncate group-hover:text-secondary transition-colors">
+                  {{ character.name }}
+                </h3>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[10px] font-medium border"
+                    :class="
+                      character.suggestedMode === 'roleplay_game'
+                        ? 'border-secondary/35 bg-secondary/10 text-secondary'
+                        : 'border-primary/35 bg-primary/10 text-primary'
+                    "
+                  >
+                    {{ character.suggestedMode === 'roleplay_game' ? 'Rol Game' : 'Chat' }}
+                  </span>
+                  <span
+                    v-if="character.visibility === 'private'"
+                    class="px-1.5 py-0.5 rounded-full text-[10px] border border-outline-variant text-on-surface-variant"
+                  >
+                    Privado
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 flex-1 leading-relaxed">
+              {{ character.introduction }}
+            </p>
+
+            <div class="px-4 py-3 mt-3 border-t border-outline-variant/60 flex flex-wrap gap-1.5">
+              <span
+                v-for="tag in character.tags.slice(0, 3)"
+                :key="tag.id"
+                class="px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-outline-variant text-[11px] text-on-surface-variant"
+              >
+                #{{ tag.name }}
+              </span>
+              <span v-if="character.tags.length === 0" class="text-[11px] text-outline italic">
+                Sin etiquetas
+              </span>
+            </div>
+          </RouterLink>
+        </div>
+      </section>
+
+      <section v-if="communityCharactersInList.length > 0" class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary text-[22px]">public</span>
+            De la comunidad
+          </h2>
+          <span class="font-mono text-mono-sm text-on-surface-variant">{{ communityCharactersInList.length }}</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <RouterLink
+            v-for="character in communityCharactersInList"
+            :key="character.id"
+            :to="`/characters/${character.id}`"
+            class="group rounded-lg border border-outline-variant bg-surface-container hover:border-outline-focus hover:bg-surface-container-high transition-all overflow-hidden flex flex-col"
+          >
+            <div class="p-4 flex items-start gap-3">
+              <CharacterAvatar
+                :src="character.avatarUrl"
+                :name="character.name"
+                size="lg"
+                :accent="character.suggestedMode === 'roleplay_game' ? 'secondary' : 'primary'"
+              />
+              <div class="flex-1 min-w-0">
+                <h3 class="font-headline text-title-lg text-on-surface truncate group-hover:text-primary transition-colors">
+                  {{ character.name }}
+                </h3>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[10px] font-medium border"
+                    :class="
+                      character.suggestedMode === 'roleplay_game'
+                        ? 'border-secondary/35 bg-secondary/10 text-secondary'
+                        : 'border-primary/35 bg-primary/10 text-primary'
+                    "
+                  >
+                    {{ character.suggestedMode === 'roleplay_game' ? 'Rol Game' : 'Chat' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <p class="px-4 text-body-sm text-on-surface-variant line-clamp-3 flex-1 leading-relaxed">
+              {{ character.introduction }}
+            </p>
+
+            <div class="px-4 py-3 mt-3 border-t border-outline-variant/60 flex flex-wrap gap-1.5">
+              <span
+                v-for="tag in character.tags.slice(0, 3)"
+                :key="tag.id"
+                class="px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-outline-variant text-[11px] text-on-surface-variant"
+              >
+                #{{ tag.name }}
+              </span>
+              <span v-if="character.tags.length === 0" class="text-[11px] text-outline italic">
+                Sin etiquetas
+              </span>
+            </div>
+          </RouterLink>
+        </div>
+      </section>
+    </div>
+
+    <!-- Flat Grid for 'public' or 'mine' -->
     <div v-else class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
       <RouterLink
         v-for="character in charactersStore.characters"
@@ -241,5 +398,32 @@ onMounted(() => {
         </div>
       </RouterLink>
     </div>
+
+    <!-- Pagination -->
+    <nav
+      v-if="!charactersStore.isLoading && charactersStore.paginationMeta.totalPages > 1"
+      class="mt-8 flex items-center justify-center gap-3"
+      aria-label="Paginación del catálogo"
+    >
+      <button
+        type="button"
+        class="px-4 py-2 rounded-sm border border-outline-variant bg-surface-container hover:bg-surface-container-high text-label-md text-on-surface disabled:opacity-40"
+        :disabled="currentPage <= 1"
+        @click="currentPage--"
+      >
+        Anterior
+      </button>
+      <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+        Página {{ charactersStore.paginationMeta.page }} de {{ charactersStore.paginationMeta.totalPages }}
+      </span>
+      <button
+        type="button"
+        class="px-4 py-2 rounded-sm border border-outline-variant bg-surface-container hover:bg-surface-container-high text-label-md text-on-surface disabled:opacity-40"
+        :disabled="currentPage >= charactersStore.paginationMeta.totalPages"
+        @click="currentPage++"
+      >
+        Siguiente
+      </button>
+    </nav>
   </div>
 </template>
