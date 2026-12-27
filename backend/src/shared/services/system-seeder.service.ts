@@ -5,11 +5,26 @@ import { hash } from 'bcryptjs';
 import { SystemSeedUserUnavailableException } from '../exceptions/system-seed.exceptions';
 import { SystemSeedRepository } from '../repositories/system-seed.repository';
 import {
+  SYSTEM_SEED_BATCH_2_CHARACTERS,
+  SYSTEM_SEED_BATCH_2_TAGS,
+} from '../seeds/system-seed-batch-2.data';
+import {
   SYSTEM_SEED_CHARACTERS,
   SYSTEM_SEED_TAGS,
   SYSTEM_SEED_USER,
   type SeedCharacter,
+  type SeedTag,
 } from '../seeds/system-seed.data';
+
+export const ALL_SYSTEM_SEED_TAGS: readonly SeedTag[] = [
+  ...SYSTEM_SEED_TAGS,
+  ...SYSTEM_SEED_BATCH_2_TAGS,
+];
+
+export const ALL_SYSTEM_SEED_CHARACTERS: readonly SeedCharacter[] = [
+  ...SYSTEM_SEED_CHARACTERS,
+  ...SYSTEM_SEED_BATCH_2_CHARACTERS,
+];
 
 const BCRYPT_SALT_ROUNDS = 12;
 const GENERATED_PASSWORD_BYTES = 32;
@@ -39,7 +54,7 @@ export class SystemSeederService implements OnApplicationBootstrap {
 
   async seedSystemCatalog(): Promise<void> {
     const systemUserId = await this.ensureSystemUser();
-    await this.systemSeedRepository.insertTagsIfMissing(SYSTEM_SEED_TAGS);
+    await this.systemSeedRepository.insertTagsIfMissing(ALL_SYSTEM_SEED_TAGS);
     const createdCount = await this.seedMissingCharacters(systemUserId);
     this.logger.log(
       `System seed finished: ${createdCount} new character(s) created for "${SYSTEM_SEED_USER.username}".`,
@@ -89,14 +104,14 @@ export class SystemSeederService implements OnApplicationBootstrap {
   private async seedMissingCharacters(systemUserId: string): Promise<number> {
     const requiredSlugs = [
       ...new Set(
-        SYSTEM_SEED_CHARACTERS.flatMap((character) => character.tagSlugs),
+        ALL_SYSTEM_SEED_CHARACTERS.flatMap((character) => character.tagSlugs),
       ),
     ];
     const tagIdsBySlug =
       await this.systemSeedRepository.findTagIdsBySlugs(requiredSlugs);
 
     let createdCount = 0;
-    for (const seedCharacter of SYSTEM_SEED_CHARACTERS) {
+    for (const seedCharacter of ALL_SYSTEM_SEED_CHARACTERS) {
       const wasCreated = await this.createCharacterIfMissing(
         systemUserId,
         seedCharacter,

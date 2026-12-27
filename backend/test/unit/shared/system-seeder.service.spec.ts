@@ -1,10 +1,10 @@
 import type { ConfigService } from '@nestjs/config';
 import type { SystemSeedRepository } from '../../../src/shared/repositories/system-seed.repository';
 import {
-  SYSTEM_SEED_CHARACTERS,
-  SYSTEM_SEED_TAGS,
-} from '../../../src/shared/seeds/system-seed.data';
-import { SystemSeederService } from '../../../src/shared/services/system-seeder.service';
+  ALL_SYSTEM_SEED_CHARACTERS as SYSTEM_SEED_CHARACTERS,
+  ALL_SYSTEM_SEED_TAGS as SYSTEM_SEED_TAGS,
+  SystemSeederService,
+} from '../../../src/shared/services/system-seeder.service';
 
 describe('SystemSeederService', () => {
   function createService(options: { existingUserId: string | null }) {
@@ -36,12 +36,13 @@ describe('SystemSeederService', () => {
     };
   }
 
-  it('seeds 10 public characters (5 standard_chat, 5 roleplay_game) with valid tag slugs', () => {
+  it('seeds 25 public characters (13 standard_chat, 12 roleplay_game) with unique names with valid tag slugs', () => {
     const knownSlugs = new Set(SYSTEM_SEED_TAGS.map((tag) => tag.slug));
-    expect(SYSTEM_SEED_CHARACTERS).toHaveLength(10);
+    expect(SYSTEM_SEED_CHARACTERS).toHaveLength(25);
+    expect(new Set(SYSTEM_SEED_CHARACTERS.map((c) => c.name)).size).toBe(25);
     expect(
       SYSTEM_SEED_CHARACTERS.filter((c) => c.suggestedMode === 'roleplay_game'),
-    ).toHaveLength(5);
+    ).toHaveLength(12);
     expect(SYSTEM_SEED_CHARACTERS.every((c) => c.visibility === 'public')).toBe(true);
     expect(
       SYSTEM_SEED_CHARACTERS.every((c) => c.tagSlugs.every((s) => knownSlugs.has(s))),
@@ -54,7 +55,7 @@ describe('SystemSeederService', () => {
     await service.seedSystemCatalog();
 
     expect(repository.insertUserIfMissing).toHaveBeenCalledTimes(1);
-    expect(repository.createCharacterIfMissing).toHaveBeenCalledTimes(10);
+    expect(repository.createCharacterIfMissing).toHaveBeenCalledTimes(25);
     expect(repository.createCharacterIfMissing).toHaveBeenCalledWith(
       expect.objectContaining({ creatorId: 'system-user-id' }),
     );
