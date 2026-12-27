@@ -86,7 +86,12 @@ export class CharacterRepository {
     const queryBuilder = this.characterOrmRepository
       .createQueryBuilder('character')
       .distinct(true)
-      .orderBy('character.createdAt', 'DESC');
+      .orderBy(
+        'CASE WHEN character.creatorId = :viewerId THEN 0 ELSE 1 END',
+        'ASC',
+      )
+      .addOrderBy('character.createdAt', 'DESC')
+      .setParameter('viewerId', query.userId);
 
     this.applyScopeFilter(queryBuilder, query);
     this.applyOptionalFilters(queryBuilder, query);
