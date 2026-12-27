@@ -91,7 +91,10 @@ function selectModel(model: EnrichedAiModel): void {
   <div class="flex flex-col gap-3">
     <!-- Provider Tabs (OpenRouter primary, Ollama secondary) -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-md bg-surface-container-lowest border border-outline-variant sm:w-auto">
+      <div
+        class="grid gap-1.5 p-1 rounded-md bg-surface-container-lowest border border-outline-variant sm:w-auto"
+        :class="orderedProviders.length > 1 ? 'grid-cols-2' : 'grid-cols-1'"
+      >
         <button
           v-for="entry in orderedProviders"
           :key="entry.provider"

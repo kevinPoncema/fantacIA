@@ -318,8 +318,11 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- Ollama Card -->
-    <section class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex flex-col gap-4">
+    <!-- Ollama Card (shown only when Ollama is active with installed models) -->
+    <section
+      v-if="ollamaModels.length > 0"
+      class="rounded-lg border border-outline-variant bg-surface-container p-5 sm:p-6 flex flex-col gap-4"
+    >
       <div class="flex items-start justify-between gap-3">
         <div>
           <h2 class="font-headline text-headline-md text-on-surface">Ollama (Local)</h2>
