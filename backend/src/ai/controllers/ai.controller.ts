@@ -11,8 +11,8 @@ export class AiController {
   constructor(private readonly aiService: AiService) {}
 
   @Get('catalog')
-  getCatalog(): AiCatalogResponseView {
-    return this.aiService.getCatalog();
+  getCatalog(): Promise<AiCatalogResponseView> {
+    return this.aiService.getCatalogWithDynamicOllama();
   }
 
   @Get('providers/ollama/health')

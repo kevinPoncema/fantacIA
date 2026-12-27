@@ -89,6 +89,41 @@ export class AiService {
     };
   }
 
+  async getCatalogWithDynamicOllama(): Promise<AiCatalogResponseView> {
+    const openrouterDefinition = MODEL_CATALOG_REGISTRY.openrouter;
+    const providers: CatalogProviderView[] = [
+      {
+        provider: openrouterDefinition.provider,
+        displayName: openrouterDefinition.displayName,
+        requiresApiKey: openrouterDefinition.requiresApiKey,
+        models: this.filterAndMapModels(openrouterDefinition, {
+          includeInactive: false,
+          structuredJsonOnly: false,
+          modality: 'chat',
+        }),
+      },
+    ];
+
+    const ollamaHealth = await this.checkOllamaHealth();
+    if (ollamaHealth.isReachable && ollamaHealth.installedModelIds.length > 0) {
+      const ollamaDefinition = MODEL_CATALOG_REGISTRY.ollama;
+      providers.push({
+        provider: ollamaDefinition.provider,
+        displayName: ollamaDefinition.displayName,
+        requiresApiKey: ollamaDefinition.requiresApiKey,
+        models: this.mapInstalledOllamaModels(
+          ollamaDefinition,
+          ollamaHealth.installedModelIds,
+        ),
+      });
+    }
+
+    return {
+      providers,
+      imageStyles: [...IMAGE_STYLES_CATALOG],
+    };
+  }
+
   getModelsForProvider(
     rawProvider: string,
     options: ListModelsOptions = {},
@@ -194,14 +229,78 @@ export class AiService {
     const modelEntry = providerDefinition.models[rawModelKey];
 
     if (
-      !modelEntry ||
-      !modelEntry.isActive ||
-      modelEntry.modality !== expectedModality
+      modelEntry &&
+      modelEntry.isActive &&
+      modelEntry.modality === expectedModality
     ) {
-      throw new InvalidModelForProviderException();
+      return modelEntry;
     }
 
-    return modelEntry;
+    if (
+      providerDefinition.provider === 'ollama' &&
+      expectedModality === 'chat' &&
+      this.isSafeDynamicOllamaModelId(rawModelKey)
+    ) {
+      return this.buildDynamicOllamaCatalogEntry(rawModelKey);
+    }
+
+    throw new InvalidModelForProviderException();
+  }
+
+  private mapInstalledOllamaModels(
+    ollamaDefinition: AiProviderDefinition,
+    installedModelIds: string[],
+  ): CatalogModelView[] {
+    const knownByProviderId = new Map(
+      Object.values(ollamaDefinition.models).map((entry) => [
+        entry.providerModelId,
+        entry,
+      ]),
+    );
+
+    return installedModelIds.map((installedId) => {
+      const known = knownByProviderId.get(installedId);
+      if (known) {
+        return {
+          modelKey: known.modelKey,
+          displayName: known.displayName,
+          providerModelId: known.providerModelId,
+          supportsStructuredJson: known.supportsStructuredJson,
+          contextWindowTokens: known.contextWindowTokens,
+          isActive: true,
+        };
+      }
+      return {
+        modelKey: installedId,
+        displayName: installedId,
+        providerModelId: installedId,
+        supportsStructuredJson: true,
+        contextWindowTokens: 32_000,
+        isActive: true,
+      };
+    });
+  }
+
+  private isSafeDynamicOllamaModelId(rawModelKey: string): boolean {
+    const trimmed = rawModelKey.trim();
+    return (
+      trimmed.length > 0 &&
+      trimmed.length <= 120 &&
+      /^[a-zA-Z0-9._:/-]+$/.test(trimmed)
+    );
+  }
+
+  private buildDynamicOllamaCatalogEntry(modelId: string): AiModelCatalogEntry {
+    return {
+      modelKey: modelId,
+      displayName: modelId,
+      providerModelId: modelId,
+      modality: 'chat',
+      requiresApiKey: false,
+      supportsStructuredJson: true,
+      contextWindowTokens: 32_000,
+      isActive: true,
+    };
   }
 
   private resolveProviderDefinition(rawProvider: string): AiProviderDefinition {
