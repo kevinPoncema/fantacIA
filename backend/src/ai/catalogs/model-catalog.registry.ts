@@ -7,7 +7,7 @@ export const MODEL_CATALOG_REGISTRY: Readonly<Record<AiProvider, AiProviderDefin
     provider: 'openrouter',
     displayName: 'OpenRouter',
     requiresApiKey: true,
-    internalTaskModelKey: 'nemotron-3-5-lightning',
+    internalTaskModelKey: 'deepseek-flash-latest',
     models: OPENROUTER_MODELS_CATALOG,
   },
   ollama: {
