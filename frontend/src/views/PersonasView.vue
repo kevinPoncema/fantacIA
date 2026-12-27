@@ -398,13 +398,15 @@ onMounted(() => {
           </div>
 
           <div>
-            <label class="block text-label-md text-on-surface-variant mb-1">Pronombres (opcional)</label>
-            <input
+            <label class="block text-label-md text-on-surface-variant mb-1">Género</label>
+            <select
               v-model="draftPronouns"
-              maxlength="40"
-              placeholder="Ej. él / ella / elle"
               class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md text-on-surface"
-            />
+            >
+              <option value="">Selecciona género...</option>
+              <option value="Hombre">Hombre</option>
+              <option value="Mujer">Mujer</option>
+            </select>
           </div>
 
           <div>

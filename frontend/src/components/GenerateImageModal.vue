@@ -96,14 +96,13 @@ onMounted(() => {
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-label-md text-on-surface-variant mb-1">Presentación</label>
+              <label class="block text-label-md text-on-surface-variant mb-1">Género</label>
               <select
                 v-model="subjectPresentation"
                 class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-sm text-on-surface"
               >
                 <option value="female">Mujer</option>
                 <option value="male">Hombre</option>
-                <option value="non_binary">No binario</option>
               </select>
             </div>
             <div>
