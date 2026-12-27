@@ -214,12 +214,16 @@ export class TurnStreamSupportService {
       streamState.finishReason === 'stop' ? 'valid' : 'incomplete';
 
     if (streamMode === 'continue' && incompleteMessage) {
+      const normalizedContinuation = this.normalizeContinuationChunk(
+        incompleteMessage.content,
+        streamState.generatedText,
+      );
       const updatedMessage = await this.messageRepository.appendContinuedMessage(
         incompleteMessage,
         {
-          appendedContent: streamState.generatedText,
+          appendedContent: normalizedContinuation,
           status:
-            streamState.generatedText.length === 0
+            normalizedContinuation.trim().length === 0
               ? 'incomplete'
               : resolvedStatus,
           providerModelId:
@@ -259,11 +263,37 @@ export class TurnStreamSupportService {
       return;
     }
 
+    // Evitar guardar mensajes assistant vacíos como incomplete (p. ej. si un modelo
+    // de razonamiento consumió maxOutputTokens sin emitir texto visible).
+    if (streamState.generatedText.trim().length === 0) {
+      const failedMessageId = await this.persistFailedAttemptSafely(
+        chatId,
+        streamState.usageMetrics?.providerModelId ?? modelEntry.providerModelId,
+      );
+      this.logger.warn(
+        `Model returned empty visible output for chat ${chatId} (${modelEntry.modelKey}, finishReason=${streamState.finishReason})`,
+      );
+      sendEvent({
+        event: 'error',
+        payload: {
+          code: 'provider_error',
+          retryable: true,
+          message:
+            'El modelo no devolvió texto visible (puede haber agotado tokens en razonamiento). Reintenta con otro modelo o aumenta el límite de tokens.',
+          ...(failedMessageId ? { failedMessageId } : {}),
+        },
+      });
+      return;
+    }
+
+    const cleanedGeneratedText = this.stripLeadingSpeakerPrefix(
+      streamState.generatedText,
+    );
     const savedMessage = await this.messageRepository.insertNextMessage({
       chatId,
       chatCharacterId: speakerChatCharacterId,
       senderRole: 'assistant',
-      content: streamState.generatedText,
+      content: cleanedGeneratedText || streamState.generatedText,
       status: resolvedStatus,
       providerModelId:
         streamState.usageMetrics?.providerModelId ?? modelEntry.providerModelId,
@@ -282,6 +312,31 @@ export class TurnStreamSupportService {
         finishReason: streamState.finishReason,
       },
     });
+  }
+
+  private stripLeadingSpeakerPrefix(rawText: string): string {
+    return rawText.replace(/^\s*\[[^\]\n]{1,80}\]\s*:\s*/, '');
+  }
+
+  private normalizeContinuationChunk(
+    existingContent: string,
+    rawContinuation: string,
+  ): string {
+    const strippedPrefix = this.stripLeadingSpeakerPrefix(rawContinuation);
+    if (strippedPrefix.length === 0) {
+      return '';
+    }
+    const existingEndsWithWhitespace = /\s$/.test(existingContent);
+    const continuationStartsWithPunctuationOrSpace =
+      /^[\s.,;:!?…)\]»”'"]/.test(strippedPrefix);
+    if (
+      existingContent.length > 0 &&
+      !existingEndsWithWhitespace &&
+      !continuationStartsWithPunctuationOrSpace
+    ) {
+      return ` ${strippedPrefix}`;
+    }
+    return strippedPrefix;
   }
 
   async handleTurnStreamFailure(input: HandleTurnFailureInput): Promise<void> {

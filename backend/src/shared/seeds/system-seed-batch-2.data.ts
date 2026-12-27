@@ -387,7 +387,7 @@ export const SYSTEM_SEED_BATCH_2_CHARACTERS: readonly SeedCharacter[] = [
     visibility: 'public',
     allowDerivatives: true,
     avatarSource: 'external_url',
-    avatarReference: 'https://static.wikia.nocookie.net/eldenring/images/3/36/ER_Ranni_%28square_portrait%29.png',
+    avatarReference: 'https://api.dicebear.com/9.x/adventurer/svg?seed=Ranni&backgroundColor=1c1918&backgroundType=solid&size=512',
     tagSlugs: ['dark-fantasy', 'magic', 'exploration', 'roleplay-game'],
     lorebookEntries: [
       {

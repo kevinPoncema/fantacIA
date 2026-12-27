@@ -447,7 +447,7 @@ export class RoleplayTurnService {
           ? `${preparedContext.incompleteMessage.content}${streamState.generatedText}`
           : streamState.generatedText;
 
-      const rpgEvent =
+      const patchOutcome =
         await this.roleplayStatePatchService.extractAndApplyPatchIfNeeded({
           chat: preparedContext.chat,
           activeModelEntry: preparedContext.modelEntry,
@@ -461,6 +461,21 @@ export class RoleplayTurnService {
           sendEvent,
         });
 
+      if (patchOutcome.patchUsage && streamState.usageMetrics) {
+        const baseCost = Number(streamState.usageMetrics.estimatedCostUsd ?? '0');
+        const patchCost = Number(patchOutcome.patchUsage.estimatedCostUsd ?? '0');
+        streamState.usageMetrics = {
+          ...streamState.usageMetrics,
+          promptTokens:
+            (streamState.usageMetrics.promptTokens ?? 0) +
+            (patchOutcome.patchUsage.promptTokens ?? 0),
+          completionTokens:
+            (streamState.usageMetrics.completionTokens ?? 0) +
+            (patchOutcome.patchUsage.completionTokens ?? 0),
+          estimatedCostUsd: (baseCost + patchCost).toFixed(8),
+        };
+      }
+
       await this.turnStreamSupportService.persistAndEmitOutcome({
         chatId,
         modelEntry: preparedContext.modelEntry,
@@ -468,7 +483,7 @@ export class RoleplayTurnService {
         incompleteMessage: preparedContext.incompleteMessage,
         speakerChatCharacterId: gmChatCharacterId,
         streamState,
-        rpgEvent,
+        rpgEvent: patchOutcome.rpgEvent,
         sendEvent,
       });
     } catch (caughtError: unknown) {

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { AiUsageMetrics } from '../../ai/adapters/ai-provider.interface';
 import type { AiModelCatalogEntry } from '../../ai/catalogs/ai-provider.types';
 import { AiService } from '../../ai/services/ai.service';
 import type {
@@ -13,7 +14,12 @@ import type {
 import type { GameState } from '../entities/game-state.entity';
 import { GameStateService } from './game-state.service';
 
-const STATE_PATCH_MAX_OUTPUT_TOKENS = 350;
+const STATE_PATCH_MAX_OUTPUT_TOKENS = 600;
+
+export interface StatePatchOutcome {
+  rpgEvent: MessageRpgEvent | null;
+  patchUsage: AiUsageMetrics | null;
+}
 
 export interface ExtractAndApplyStatePatchInput {
   chat: Chat;
@@ -39,9 +45,12 @@ export class RoleplayStatePatchService {
 
   async extractAndApplyPatchIfNeeded(
     input: ExtractAndApplyStatePatchInput,
-  ): Promise<MessageRpgEvent | null> {
+  ): Promise<StatePatchOutcome> {
     if (!this.shouldRunStatePatch(input)) {
-      return input.diceRollEvent ? { diceRoll: input.diceRollEvent } : null;
+      return {
+        rpgEvent: input.diceRollEvent ? { diceRoll: input.diceRollEvent } : null,
+        patchUsage: null,
+      };
     }
 
     input.sendEvent({
@@ -55,15 +64,21 @@ export class RoleplayStatePatchService {
     );
 
     try {
-      const rawPatchJson = await this.requestStatePatchJson(
+      const patchCompletion = await this.requestStatePatchCompletion(
         input,
         patchModelEntry,
       );
+      if (patchCompletion.content.trim().length === 0) {
+        this.logger.warn(
+          `Phase 2 state patch returned empty content for chat ${input.chat.id} (${input.chat.activeProvider}/${patchModelEntry.modelKey}, finishReason=${patchCompletion.finishReason})`,
+        );
+      }
+
       const { updatedState, stateChanges } =
         await this.gameStateService.applyAiPatchWithSnapshot(
           input.chat.id,
           input.currentGameState,
-          rawPatchJson,
+          patchCompletion.content,
           input.turnUserMessageSequence,
         );
 
@@ -80,7 +95,7 @@ export class RoleplayStatePatchService {
         },
       });
 
-      return rpgEvent;
+      return { rpgEvent, patchUsage: patchCompletion.usage ?? null };
     } catch {
       // Si Fase 2 falla por proveedor, JSON inválido o BD, la narración ya entregada se preserva intacta.
       this.logger.warn(
@@ -92,9 +107,12 @@ export class RoleplayStatePatchService {
         input.turnUserMessageSequence,
       );
 
-      return input.diceRollEvent
-        ? { diceRoll: input.diceRollEvent, stateChanges: [] }
-        : null;
+      return {
+        rpgEvent: input.diceRollEvent
+          ? { diceRoll: input.diceRollEvent, stateChanges: [] }
+          : null,
+        patchUsage: null,
+      };
     }
   }
 
@@ -111,11 +129,11 @@ export class RoleplayStatePatchService {
     return input.streamMode === 'continue' && input.finishReason === 'stop';
   }
 
-  private async requestStatePatchJson(
+  private async requestStatePatchCompletion(
     input: ExtractAndApplyStatePatchInput,
     patchModelEntry: AiModelCatalogEntry,
-  ): Promise<string> {
-    const patchCompletion = await this.aiService.completeText({
+  ) {
+    return this.aiService.completeText({
       provider: input.chat.activeProvider,
       providerModelId: patchModelEntry.providerModelId,
       decryptedApiKey: input.decryptedApiKey,
@@ -147,7 +165,6 @@ export class RoleplayStatePatchService {
         },
       ],
     });
-    return patchCompletion.content;
   }
 
   private async preserveSnapshotSafely(

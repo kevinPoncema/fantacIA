@@ -434,7 +434,7 @@ export class CharacterChatTurnService {
       promptMessages.push({
         role: 'system',
         content:
-          'Continúa exactamente desde donde se cortó tu último mensaje anterior, sin repetir el texto ya escrito.',
+          'Continúa directamente desde la última palabra exacta de tu último mensaje anterior, sin repetir el texto ya escrito ni añadir prefijos de nombre como [Personaje]:.',
       });
     }
 
