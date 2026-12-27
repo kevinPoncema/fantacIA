@@ -39,6 +39,7 @@ import { MemorySummaryRepository } from './repositories/memory-summary.repositor
 import { MessageRepository } from './repositories/message.repository';
 import { PersonaRepository } from './repositories/persona.repository';
 import { SessionRepository } from './repositories/session.repository';
+import { SystemSeedRepository } from './repositories/system-seed.repository';
 import { TagRepository } from './repositories/tag.repository';
 import { UserRepository } from './repositories/user.repository';
 import { AiCredentialResolverService } from './services/ai-credential-resolver.service';
@@ -54,6 +55,7 @@ import { MemoryCompactionService } from './services/memory-compaction.service';
 import { PersonaService } from './services/persona.service';
 import { SettingsService } from './services/settings.service';
 import { StorageService } from './services/storage.service';
+import { SystemSeederService } from './services/system-seeder.service';
 import { TagService } from './services/tag.service';
 import { TurnStreamSupportService } from './services/turn-stream-support.service';
 
@@ -132,6 +134,7 @@ const SHARED_ENTITIES = [
     MessageRepository,
     MemorySummaryRepository,
     BackupRepository,
+    SystemSeedRepository,
     AiCredentialResolverService,
     AuthService,
     SettingsService,
@@ -147,6 +150,7 @@ const SHARED_ENTITIES = [
     ChatGenerationLockService,
     TurnStreamSupportService,
     BackupService,
+    SystemSeederService,
   ],
   exports: [
     AiModule,

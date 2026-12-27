@@ -420,6 +420,7 @@ Para preservar streaming fluido y evitar que modelos económicos rompan la narra
 | `S3_ENABLED` | Sí | `true` o `false` (controla subida y generación IA de imágenes) |
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_FORCE_PATH_STYLE` | Si `S3_ENABLED=true` | Configuración del almacenamiento compatible con S3 (MinIO, R2, S3) |
 | `MEDIA_MAX_UPLOAD_MB` | No | Límite de tamaño por imagen subida (default `5`) |
+| `SEED_SYSTEM_PASSWORD` | No | Contraseña del usuario `system1` del seeder de personajes globales (si se omite, se genera una aleatoria). El seeder es idempotente (*insert-if-missing*) y se omite con `NODE_ENV=test` |
 
 ---
 
