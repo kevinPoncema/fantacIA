@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { chatsApi } from '@/api/chats.api';
 import { ApiClientError } from '@/api/http-client';
 import { useToastStore } from '@/stores/toast.store';
-import { useCharactersStore } from '@/stores/world.store';
-import type { ChatCharacterRole, ChatCharacterSummary } from '@/types/api.types';
+import type { CharacterRecord, ChatCharacterRole, ChatCharacterSummary } from '@/types/api.types';
 import CharacterAvatar from './CharacterAvatar.vue';
+import CharacterPickerModal from './CharacterPickerModal.vue';
 
 const props = defineProps<{
   chatId: string;
@@ -17,11 +17,8 @@ const emit = defineEmits<{
 }>();
 
 const toastStore = useToastStore();
-const charactersStore = useCharactersStore();
 
-const isAddingOpen = ref(false);
-const selectedCharacterId = ref('');
-const selectedRole = ref<ChatCharacterRole>('companion');
+const isPickerOpen = ref(false);
 
 const editingLinkId = ref<string | null>(null);
 const editRole = ref<ChatCharacterRole>('primary');
@@ -36,6 +33,10 @@ const ROLE_LABELS: Record<ChatCharacterRole, string> = {
 
 const activeCharactersCount = computed(
   () => props.characters.filter((entry) => entry.isActiveInScene).length,
+);
+
+const linkedCharacterIds = computed(() =>
+  props.characters.map((entry) => entry.characterId),
 );
 
 function getLinkId(entry: ChatCharacterSummary): string {
@@ -94,17 +95,19 @@ async function toggleActive(entry: ChatCharacterSummary): Promise<void> {
   }
 }
 
-async function handleAddCharacter(): Promise<void> {
-  if (!selectedCharacterId.value) return;
+async function handleToggleFromPicker(character: CharacterRecord): Promise<void> {
+  if (linkedCharacterIds.value.includes(character.id)) {
+    toastStore.info(`"${character.name}" ya está en la escena.`);
+    return;
+  }
   try {
     await chatsApi.addCharacter(props.chatId, {
-      characterId: selectedCharacterId.value,
-      roleInChat: selectedRole.value,
+      characterId: character.id,
+      roleInChat: 'companion',
       isActiveInScene: true,
     });
-    toastStore.success('Personaje añadido a la escena.');
-    isAddingOpen.value = false;
-    selectedCharacterId.value = '';
+    toastStore.success(`"${character.name}" añadido a la escena.`);
+    isPickerOpen.value = false;
     emit('updated');
   } catch (error) {
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo añadir el personaje.');
@@ -126,10 +129,6 @@ async function handleRemoveCharacter(entry: ChatCharacterSummary): Promise<void>
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo desvincular.');
   }
 }
-
-onMounted(() => {
-  void charactersStore.loadCharacters({ scope: 'all', status: 'active', limit: 50 });
-});
 </script>
 
 <template>
@@ -141,46 +140,10 @@ onMounted(() => {
       <button
         type="button"
         class="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border border-outline-variant bg-surface-container-high hover:border-primary/50 text-label-sm text-on-surface transition-colors shrink-0"
-        @click="isAddingOpen = !isAddingOpen"
+        @click="isPickerOpen = true"
       >
         <span class="material-symbols-outlined text-[15px]">person_add</span>
         Añadir
-      </button>
-    </div>
-
-    <!-- Add Form -->
-    <div
-      v-if="isAddingOpen"
-      class="rounded-md border border-outline-variant bg-surface-container-high p-3 flex flex-col gap-2.5"
-    >
-      <select
-        v-model="selectedCharacterId"
-        class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-2.5 py-2 text-body-sm text-on-surface"
-      >
-        <option value="">Selecciona un personaje...</option>
-        <option
-          v-for="candidate in charactersStore.characters"
-          :key="candidate.id"
-          :value="candidate.id"
-        >
-          {{ candidate.name }}
-        </option>
-      </select>
-      <select
-        v-model="selectedRole"
-        class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-2.5 py-2 text-body-sm text-on-surface"
-      >
-        <option value="companion">Acompañante</option>
-        <option value="primary">Principal</option>
-        <option value="game_master">Maestro de Juego</option>
-      </select>
-      <button
-        type="button"
-        class="w-full py-1.5 rounded-sm bg-primary-container hover:bg-primary text-white text-label-md font-medium disabled:opacity-50"
-        :disabled="!selectedCharacterId"
-        @click="handleAddCharacter"
-      >
-        Vincular a escena
       </button>
     </div>
 
@@ -303,5 +266,14 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <CharacterPickerModal
+      :open="isPickerOpen"
+      :selected-ids="linkedCharacterIds"
+      :max-selection="12"
+      title="Añadir personaje a la escena"
+      @close="isPickerOpen = false"
+      @toggle="handleToggleFromPicker"
+    />
   </div>
 </template>
