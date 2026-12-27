@@ -1408,6 +1408,8 @@ data: {"messageId":"e1d2c3b4-1111-4222-8333-444455556666","status":"valid","chat
 | `409` | `not_last_user_turn` | Solo es posible editar o regenerar el último turno. |
 | `409` | `generation_in_progress` | Ya hay una respuesta generándose para esta conversación. |
 | `409` | `character_already_in_chat` | Ese personaje ya está vinculado a este chat. |
+| `409` | `last_active_character_in_scene` | Debe haber al menos un personaje activo en la escena. |
+| `409` | `primary_character_cannot_be_removed` | El personaje principal con el que se inició la conversación no se puede desvincular. |
 | `429` | `rate_limited` | Demasiadas solicitudes al proveedor. Intenta de nuevo en unos segundos. |
 | `502` | `provider_auth_failed` | El proveedor rechazó tu API key. Revisa tu configuración. |
 | `502` | `provider_error` | El proveedor de IA devolvió un error inesperado. |

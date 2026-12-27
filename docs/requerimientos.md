@@ -55,7 +55,7 @@ Definir los requerimientos funcionales y no funcionales de una aplicación web d
 ### 3.2 Proveedores IA y catálogo de modelos
 - **RF-05 — Proveedores soportados:** `AiModule` debe operar inicialmente con `openrouter` y `ollama` mediante adaptadores que implementen un contrato común de streaming y completado de texto.
 - **RF-06 — Diccionarios tipados de modelos:** Los modelos permitidos se definen en diccionarios por proveedor (sin enums rígidos). Cada entrada incluye clave interna estable (`modelKey`), nombre simplificado para la UI (`displayName`), identificador exacto del proveedor (`providerModelId`), requisitos (`requiresApiKey`, `supportsStructuredJson`), ventana de contexto orientativa (`contextWindowTokens`) y estado (`isActive`).
-- **RF-07 — Validación y cambio en caliente:** Un chat guarda `activeProvider` y `activeModelKey` y permite cambiarlos en cualquier momento. La API debe rechazar cualquier pareja `(provider, modelKey)` inválida o inactiva para el proveedor indicado. Cada mensaje persistido registra el `providerModelId` exacto utilizado en ese turno para trazabilidad de costos.
+- **RF-07 — Validación y cambio en caliente:** Un chat guarda `activeProvider` y `activeModelKey` y permite cambiarlos en cualquier momento. La API debe rechazar cualquier pareja `(provider, modelKey)` inválida o inactiva para el proveedor indicado. Cada mensaje persistido registra el `providerModelId` exacto utilizado en ese turno para trazabilidad de costos. El catálogo (`GET /api/ai/catalog`) incluye modelos de DeepSeek en OpenRouter y descubre dinámicamente los modelos instalados en **Ollama**, mostrando `ollama` únicamente cuando el servidor local está activo y tiene al menos un modelo instalado.
 
 ### 3.3 Personajes, etiquetas, lorebooks e imágenes
 - **RF-08 — Creación y edición de personajes (`Character`):** Debe incluir los campos equivalentes al flujo de creación tomado como referencia (`name`, `introduction`, `personality`, `welcomeMessage`, `suggestedMode`, `visibility`, `allowDerivatives`, avatar y metadatos opcionales de generación). `introduction` solo se muestra en tarjetas y búsqueda y **no** se inyecta en el prompt de la IA.
@@ -75,7 +75,12 @@ Definir los requerimientos funcionales y no funcionales de una aplicación web d
 
 ### 3.5 Chats y vinculación puente (`ChatCharacter`)
 - **RF-16 — Creación de chats:** Un `Chat` pertenece a un `User`, define `mode`, `title`, `activeProvider`, `activeModelKey`, `maxOutputTokens` y (en `roleplay_game`) `diceBiasMode`.
-- **RF-17 — Patrón puente N:M (`ChatCharacter`):** Un chat se vincula con uno o más `Character` mediante `ChatCharacter`, indicando `roleInChat` (`game_master`, `primary`, `companion`), `isActiveInScene` (permite pausar personajes ausentes para no gastar tokens) y `localNotes`. Un mismo personaje puede reutilizarse en múltiples chats sin duplicarse.
+- **RF-17 — Patrón puente N:M (`ChatCharacter`):** Un chat se vincula con uno o más `Character` mediante `ChatCharacter`, indicando `roleInChat` (`game_master`, `primary`, `companion`), `isActiveInScene` (permite pausar personajes ausentes para no gastar tokens) y `localNotes`. Un mismo personaje puede reutilizarse en múltiples chats sin duplicarse. **Invariantes vigentes:**
+  - Siempre debe haber **al menos un personaje activo en escena** (`isActiveInScene = true`); el backend rechaza pausar o desvincular el último activo con `409 last_active_character_in_scene`.
+  - El personaje principal con el que se inició la conversación (`primary` o `game_master`) **no puede desvincularse** (`409 primary_character_cannot_be_removed`).
+  - Desde la escena se puede editar el rol/notas locales y abrir la ficha completa del personaje.
+  - En `roleplay_game` se solicita un **escenario inicial** al crear la partida, junto con la `Persona` del jugador y hasta **5 personajes principales** con rol narrativo (*Aliado*, *Antagonista* o *Villano*), elegidos mediante un **modal de búsqueda dinámica**.
+  - Al arrancar la API (salvo `NODE_ENV=test`), un seeder idempotente (`SystemSeederService`) asegura el usuario `system1`, 21 etiquetas y 25 personajes públicos (actualizando `avatarReference` si cambia).
 - **RF-18 — NPCs secundarios sin entidad propia:** Los personajes secundarios (ej. aldeanos o mercaderes ocasionales) **no** se crean como registros en `Character`; permanecen en el historial narrativo y, si son recurrentes, como notas breves dentro de `GameState.npcNotes`.
 
 ### 3.6 Mensajería, streaming, invalidación y errores
