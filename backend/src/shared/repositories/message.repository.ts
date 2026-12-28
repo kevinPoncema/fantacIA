@@ -90,8 +90,8 @@ export class MessageRepository {
       });
     }
 
-    const isBackwardCursor =
-      query.beforeSequence !== undefined && query.afterSequence === undefined;
+    // Sin afterSequence se cargan siempre los mensajes más recientes hacia atrás (y se invierten a orden cronológico).
+    const isBackwardCursor = query.afterSequence === undefined;
 
     const fetchedMessages = await queryBuilder
       .orderBy('message.sequence', isBackwardCursor ? 'DESC' : 'ASC')

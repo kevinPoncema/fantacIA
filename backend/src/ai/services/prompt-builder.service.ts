@@ -78,6 +78,7 @@ export interface BuildPromptInput {
 
 const CHARS_PER_TOKEN_ESTIMATE = 4;
 const LOREBOOK_BUDGET_RATIO = 0.15;
+const MEMORY_SUMMARY_BUDGET_RATIO = 0.25;
 const MINIMUM_INPUT_BUDGET_TOKENS = 512;
 
 @Injectable()
@@ -97,7 +98,10 @@ export class PromptBuilderService {
       input.lorebookEntries ?? [],
       Math.floor(inputBudgetTokens * LOREBOOK_BUDGET_RATIO),
     );
-    const memoryLayer = this.buildMemorySummaryLayer(input.memorySummaries ?? []);
+    const memoryLayer = this.buildMemorySummaryLayer(
+      input.memorySummaries ?? [],
+      Math.floor(inputBudgetTokens * MEMORY_SUMMARY_BUDGET_RATIO),
+    );
     const gameStateLayer =
       input.mode === 'roleplay_game' && input.gameState
         ? this.buildGameStateLayer(input.gameState)
@@ -252,6 +256,7 @@ export class PromptBuilderService {
 
   private buildMemorySummaryLayer(
     summaries: PromptMemorySummary[],
+    memoryBudgetTokens: number,
   ): AiChatMessage | null {
     if (summaries.length === 0) {
       return null;
@@ -261,14 +266,54 @@ export class PromptBuilderService {
       (leftSummary, rightSummary) =>
         leftSummary.endSequence - rightSummary.endSequence,
     );
+    const fullContent = this.formatMemorySummariesContent(orderedSummaries);
+    if (this.estimateTokenCount(fullContent) <= memoryBudgetTokens) {
+      return { role: 'system', content: fullContent };
+    }
+
+    // Solo recorta resúmenes antiguos al acercarse al límite de la ventana, conservando siempre el más reciente.
+    const selectedSummaries = this.selectRecentSummariesWithinBudget(
+      orderedSummaries,
+      memoryBudgetTokens,
+    );
+    return {
+      role: 'system',
+      content: this.formatMemorySummariesContent(selectedSummaries),
+    };
+  }
+
+  private selectRecentSummariesWithinBudget(
+    orderedSummaries: PromptMemorySummary[],
+    memoryBudgetTokens: number,
+  ): PromptMemorySummary[] {
+    const selectedDescending: PromptMemorySummary[] = [];
+    let usedTokens = this.estimateTokenCount(
+      'Resumen de eventos anteriores:\n',
+    );
+
+    for (let index = orderedSummaries.length - 1; index >= 0; index--) {
+      const candidate = orderedSummaries[index];
+      const lineTokens = this.estimateTokenCount(
+        `- ${candidate.summaryText.trim()}\n`,
+      );
+      const mustKeepLatest = selectedDescending.length === 0;
+      if (!mustKeepLatest && usedTokens + lineTokens > memoryBudgetTokens) {
+        break;
+      }
+      selectedDescending.push(candidate);
+      usedTokens += lineTokens;
+    }
+
+    return selectedDescending.reverse();
+  }
+
+  private formatMemorySummariesContent(
+    orderedSummaries: PromptMemorySummary[],
+  ): string {
     const summaryLines = orderedSummaries.map(
       (summary) => `- ${summary.summaryText.trim()}`,
     );
-
-    return {
-      role: 'system',
-      content: `Resumen de eventos anteriores:\n${summaryLines.join('\n')}`,
-    };
+    return `Resumen de eventos anteriores:\n${summaryLines.join('\n')}`;
   }
 
   private buildGameStateLayer(gameState: PromptGameStateContext): AiChatMessage {
