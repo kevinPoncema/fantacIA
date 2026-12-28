@@ -20,6 +20,7 @@ import {
   NoRetryableMessageException,
   NotLastUserTurnException,
 } from '../../shared/exceptions/chat.exceptions';
+import { ChatCharacterRepository } from '../../shared/repositories/chat-character.repository';
 import { MessageRepository } from '../../shared/repositories/message.repository';
 import { AiCredentialResolverService } from '../../shared/services/ai-credential-resolver.service';
 import { ChatBaseService } from '../../shared/services/chat-base.service';
@@ -29,6 +30,7 @@ import {
   type LoadedSharedTurnContext,
   TurnStreamSupportService,
 } from '../../shared/services/turn-stream-support.service';
+import type { ContinueInNewChatDto } from '../../shared/dto/chat.dto';
 import type {
   CreateDiceRollDto,
   CreateRoleplayChatDto,
@@ -63,6 +65,7 @@ export class RoleplayTurnService {
     private readonly roleplayStatePatchService: RoleplayStatePatchService,
     private readonly diceService: DiceService,
     private readonly gameStateRepository: GameStateRepository,
+    private readonly chatCharacterRepository: ChatCharacterRepository,
     private readonly messageRepository: MessageRepository,
     private readonly generationLockService: ChatGenerationLockService,
     private readonly aiCredentialResolverService: AiCredentialResolverService,
@@ -140,6 +143,66 @@ export class RoleplayTurnService {
       initialMessages: this.turnStreamSupportService.mapInitialMessages(
         bundle.initialMessages,
       ),
+    };
+  }
+
+  async continueInNewChat(
+    userId: string,
+    chatId: string,
+    dto: ContinueInNewChatDto,
+  ) {
+    const sourceChat = await this.chatBaseService.getOwnedChat(userId, chatId);
+    this.assertRoleplayMode(sourceChat);
+
+    const [sourceParticipants, sourceGameState] = await Promise.all([
+      this.chatCharacterRepository.findByChatIdWithCharacter(chatId),
+      this.gameStateRepository.findByChatId(chatId),
+    ]);
+    if (!sourceGameState) {
+      throw new GameStateNotFoundException();
+    }
+
+    const trimmedSummary = dto.summaryText.trim();
+    const resolvedTitle = dto.title?.trim() || `${sourceChat.title || 'Partida'} — Continuación`;
+
+    const bundle = await this.gameStateRepository.createRoleplayChatBundle({
+      userId,
+      personaId: sourceChat.personaId,
+      personaSnapshot: sourceChat.personaSnapshot,
+      title: resolvedTitle.slice(0, 160),
+      activeProvider: sourceChat.activeProvider,
+      activeModelKey: sourceChat.activeModelKey,
+      maxOutputTokens: sourceChat.maxOutputTokens,
+      diceBiasMode: sourceChat.diceBiasMode,
+      participants: sourceParticipants.map((participant) => ({
+        characterId: participant.characterId,
+        roleInChat: participant.roleInChat,
+        isActiveInScene: participant.isActiveInScene,
+        localNotes: participant.localNotes,
+      })),
+      welcomeMessageContent: null,
+      initialMemorySummary: {
+        summaryText: trimmedSummary,
+        tokenCount: this.promptBuilderService.estimateTokenCount(trimmedSummary),
+      },
+      initialGameState: {
+        location: sourceGameState.location,
+        currentObjective: sourceGameState.currentObjective,
+        initialScenario: sourceGameState.initialScenario,
+        attributes: sourceGameState.attributes,
+        inventory: sourceGameState.inventory,
+        npcNotes: sourceGameState.npcNotes,
+        activeStatuses: sourceGameState.activeStatuses,
+      },
+    });
+
+    return {
+      ...this.turnStreamSupportService.mapCreatedChat(
+        bundle.chat,
+        bundle.chatCharacters,
+      ),
+      gameState: this.gameStateService.toGameStateView(bundle.gameState),
+      initialMessages: [],
     };
   }
 

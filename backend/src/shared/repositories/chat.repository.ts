@@ -13,6 +13,7 @@ import type {
   ChatMode,
   DiceBiasMode,
 } from '../entities/domain.types';
+import { MemorySummary } from '../entities/memory-summary.entity';
 import { Message } from '../entities/message.entity';
 
 export interface FindChatsQuery {
@@ -38,6 +39,11 @@ export interface CreateChatParticipantInput {
   localNotes: string | null;
 }
 
+export interface InitialMemorySummaryInput {
+  summaryText: string;
+  tokenCount: number;
+}
+
 export interface CreateChatWithParticipantsInput {
   userId: string;
   personaId: string | null;
@@ -50,6 +56,7 @@ export interface CreateChatWithParticipantsInput {
   diceBiasMode: DiceBiasMode;
   participants: CreateChatParticipantInput[];
   welcomeMessageContent: string | null;
+  initialMemorySummary?: InitialMemorySummaryInput;
 }
 
 export interface CreatedChatBundle {
@@ -166,6 +173,18 @@ export class ChatRepository {
           isSummarized: false,
         });
         initialMessages.push(await entityManager.save(Message, welcomeEntity));
+      }
+
+      if (input.initialMemorySummary) {
+        // La restricción chk_memory_summaries_start_sequence exige secuencia inicial >= 1.
+        const initialSummaryEntity = entityManager.create(MemorySummary, {
+          chatId: savedChat.id,
+          summaryText: input.initialMemorySummary.summaryText,
+          startSequence: 1,
+          endSequence: 1,
+          tokenCount: input.initialMemorySummary.tokenCount,
+        });
+        await entityManager.save(MemorySummary, initialSummaryEntity);
       }
 
       const loadedParticipants = await entityManager.find(ChatCharacter, {

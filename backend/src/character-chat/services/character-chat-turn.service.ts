@@ -18,6 +18,7 @@ import {
   NoRetryableMessageException,
   NotLastUserTurnException,
 } from '../../shared/exceptions/chat.exceptions';
+import { ChatCharacterRepository } from '../../shared/repositories/chat-character.repository';
 import { ChatRepository } from '../../shared/repositories/chat.repository';
 import { MessageRepository } from '../../shared/repositories/message.repository';
 import { AiCredentialResolverService } from '../../shared/services/ai-credential-resolver.service';
@@ -25,6 +26,7 @@ import { ChatBaseService } from '../../shared/services/chat-base.service';
 import { ChatGenerationLockService } from '../../shared/services/chat-generation-lock.service';
 import { MemoryCompactionService } from '../../shared/services/memory-compaction.service';
 import { TurnStreamSupportService } from '../../shared/services/turn-stream-support.service';
+import type { ContinueInNewChatDto } from '../../shared/dto/chat.dto';
 import type {
   CreateStandardChatDto,
   EditLastUserMessageDto,
@@ -47,6 +49,7 @@ export class CharacterChatTurnService {
   constructor(
     private readonly chatBaseService: ChatBaseService,
     private readonly chatRepository: ChatRepository,
+    private readonly chatCharacterRepository: ChatCharacterRepository,
     private readonly messageRepository: MessageRepository,
     private readonly generationLockService: ChatGenerationLockService,
     private readonly aiCredentialResolverService: AiCredentialResolverService,
@@ -109,6 +112,51 @@ export class CharacterChatTurnService {
       initialMessages: this.turnStreamSupportService.mapInitialMessages(
         createdBundle.initialMessages,
       ),
+    };
+  }
+
+  async continueInNewChat(
+    userId: string,
+    chatId: string,
+    dto: ContinueInNewChatDto,
+  ) {
+    const sourceChat = await this.chatBaseService.getOwnedChat(userId, chatId);
+    this.assertStandardChatMode(sourceChat);
+
+    const sourceParticipants =
+      await this.chatCharacterRepository.findByChatIdWithCharacter(chatId);
+    const trimmedSummary = dto.summaryText.trim();
+    const resolvedTitle = dto.title?.trim() || `${sourceChat.title || 'Conversación'} — Continuación`;
+
+    const createdBundle = await this.chatRepository.createChatWithParticipants({
+      userId,
+      personaId: sourceChat.personaId,
+      personaSnapshot: sourceChat.personaSnapshot,
+      title: resolvedTitle.slice(0, 160),
+      mode: 'standard_chat',
+      activeProvider: sourceChat.activeProvider,
+      activeModelKey: sourceChat.activeModelKey,
+      maxOutputTokens: sourceChat.maxOutputTokens,
+      diceBiasMode: 'fair',
+      participants: sourceParticipants.map((participant) => ({
+        characterId: participant.characterId,
+        roleInChat: participant.roleInChat,
+        isActiveInScene: participant.isActiveInScene,
+        localNotes: participant.localNotes,
+      })),
+      welcomeMessageContent: null,
+      initialMemorySummary: {
+        summaryText: trimmedSummary,
+        tokenCount: this.promptBuilderService.estimateTokenCount(trimmedSummary),
+      },
+    });
+
+    return {
+      ...this.turnStreamSupportService.mapCreatedChat(
+        createdBundle.chat,
+        createdBundle.chatCharacters,
+      ),
+      initialMessages: [],
     };
   }
 

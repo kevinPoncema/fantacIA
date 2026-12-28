@@ -5,8 +5,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
+  MinLength,
   ValidateIf,
 } from 'class-validator';
 import type { ChatCharacterRole, DiceBiasMode } from '../entities/domain.types';
@@ -77,4 +79,22 @@ export class UpdateChatCharacterDto {
   @ValidateIf((_, candidateValue: unknown) => candidateValue !== null)
   @IsString({ message: 'Las notas locales deben ser texto.' })
   localNotes?: string | null;
+}
+
+export class ContinueInNewChatDto {
+  @IsOptional()
+  @ValidateIf((_, candidateValue: unknown) => candidateValue !== null)
+  @IsString({ message: 'El título debe ser texto.' })
+  @MaxLength(160, { message: 'El título no puede superar los 160 caracteres.' })
+  title?: string | null;
+
+  @IsString({ message: 'El resumen inicial debe ser texto.' })
+  @MinLength(1, { message: 'El resumen inicial no puede estar vacío.' })
+  @Matches(/\S/, {
+    message: 'El resumen inicial no puede contener solo espacios.',
+  })
+  @MaxLength(12000, {
+    message: 'El resumen inicial no puede superar los 12000 caracteres.',
+  })
+  summaryText: string;
 }

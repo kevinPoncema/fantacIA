@@ -14,6 +14,7 @@ import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { openSseStreamSession } from '../../common/types/sse-writer.helper';
+import { ContinueInNewChatDto } from '../../shared/dto/chat.dto';
 import {
   CreateDiceRollDto,
   CreateRoleplayChatDto,
@@ -43,6 +44,20 @@ export class RoleplayController {
     @Body() dto: CreateRoleplayChatDto,
   ) {
     return this.roleplayTurnService.createChat(currentUser.userId, dto);
+  }
+
+  @Post(':chatId/continue')
+  @HttpCode(HttpStatus.CREATED)
+  continueInNewChat(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
+    @Body() dto: ContinueInNewChatDto,
+  ) {
+    return this.roleplayTurnService.continueInNewChat(
+      currentUser.userId,
+      chatId,
+      dto,
+    );
   }
 
   @Get(':chatId/game-state')

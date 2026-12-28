@@ -23,7 +23,10 @@ import {
   type ChatUsageView,
   type MemorySummaryView,
 } from '../services/chat-base.service';
-import { MemoryCompactionService } from '../services/memory-compaction.service';
+import {
+  MemoryCompactionService,
+  type MemoryDigestView,
+} from '../services/memory-compaction.service';
 
 @Controller('chats')
 export class ChatsController {
@@ -123,6 +126,18 @@ export class ChatsController {
     }
     response.status(HttpStatus.CREATED);
     return createdSummary;
+  }
+
+  @Post(':chatId/summaries/digest')
+  @HttpCode(HttpStatus.OK)
+  generateMemoryDigest(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('chatId', new ParseUUIDPipe({ version: '4' })) chatId: string,
+  ): Promise<MemoryDigestView> {
+    return this.memoryCompactionService.generateMemoryDigest(
+      currentUser.userId,
+      chatId,
+    );
   }
 
   @Get(':chatId/usage')

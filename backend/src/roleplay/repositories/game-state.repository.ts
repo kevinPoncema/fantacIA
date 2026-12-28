@@ -5,8 +5,12 @@ import type { AiProvider } from '../../ai/catalogs/ai-provider.types';
 import { ChatCharacter } from '../../shared/entities/chat-character.entity';
 import { Chat } from '../../shared/entities/chat.entity';
 import type { DiceBiasMode } from '../../shared/entities/domain.types';
+import { MemorySummary } from '../../shared/entities/memory-summary.entity';
 import { Message } from '../../shared/entities/message.entity';
-import type { CreateChatParticipantInput } from '../../shared/repositories/chat.repository';
+import type {
+  CreateChatParticipantInput,
+  InitialMemorySummaryInput,
+} from '../../shared/repositories/chat.repository';
 import {
   GameState,
   type GameStateAttribute,
@@ -35,6 +39,7 @@ export interface CreateRoleplayBundleInput {
   diceBiasMode: DiceBiasMode;
   participants: CreateChatParticipantInput[];
   welcomeMessageContent: string | null;
+  initialMemorySummary?: InitialMemorySummaryInput;
   initialGameState: MutableGameStateFields & {
     initialScenario?: string | null;
   };
@@ -132,6 +137,18 @@ export class GameStateRepository {
           isSummarized: false,
         });
         initialMessages.push(await entityManager.save(Message, welcomeEntity));
+      }
+
+      if (input.initialMemorySummary) {
+        // La restricción chk_memory_summaries_start_sequence exige secuencia inicial >= 1.
+        const initialSummaryEntity = entityManager.create(MemorySummary, {
+          chatId: savedChat.id,
+          summaryText: input.initialMemorySummary.summaryText,
+          startSequence: 1,
+          endSequence: 1,
+          tokenCount: input.initialMemorySummary.tokenCount,
+        });
+        await entityManager.save(MemorySummary, initialSummaryEntity);
       }
 
       const loadedParticipants = await entityManager.find(ChatCharacter, {

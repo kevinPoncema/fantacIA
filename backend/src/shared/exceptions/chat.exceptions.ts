@@ -77,3 +77,15 @@ export class NoRetryableMessageException extends DomainException {
     });
   }
 }
+
+export class EmptyMemoryDigestSourceException extends DomainException {
+  constructor() {
+    super({
+      code: 'empty_memory_digest_source',
+      httpStatus: HttpStatus.CONFLICT,
+      userMessage:
+        'No hay suficientes mensajes ni resúmenes en esta conversación para generar un resumen maestro.',
+      retryable: false,
+    });
+  }
+}
