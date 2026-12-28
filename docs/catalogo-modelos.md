@@ -20,11 +20,10 @@
 | **7** | `deepseek-flash-latest` | **DeepSeek Flash Latest**<br>`~deepseek/deepseek-flash-latest` | MoE (alias dinámico)<br>**1.0M** tokens | ~$0.02 / $0.10 | No disponible | **Tareas internas (`GameState` / `MemorySummary`)** y chat económico de alto contexto |
 | **8** | `deepseek-v4-flash-latest` | **DeepSeek V4 Flash Latest**<br>`~deepseek/deepseek-v4-flash-latest` | MoE (alias dinámico)<br>**1.0M** tokens | ~$0.06 / $0.18 | No disponible | **Alternativa rápida de DeepSeek** para chat o GM económico |
 | **9** | `deepseek-pro-latest` | **DeepSeek Pro Latest**<br>`~deepseek/deepseek-pro-latest` | MoE (alias dinámico)<br>**1.0M** tokens | ~$1.32 / $3.96 | No disponible | **Tramas complejas y deducción profunda** (GM avanzado) |
-| **10** | `deepseek-v3-2` | **DeepSeek V3.2**<br>`deepseek/deepseek-v3.2` | 671B MoE<br>**163K** tokens | ~$0.26 / $0.38 / ~$0.07 | Retirado en OpenRouter | **Narrativa rica y diálogo expresivo** en chat o rol |
-| **11** | `glm-5-3-free` | **Z.ai GLM 5.3 (Gratis)**<br>`z-ai/glm-5.3:free` | **1.0M** tokens | $0 / $0 | **Sí** | **Alternativa gratuita** de contexto largo (sujeta a cuota) |
-| **12** | `nemotron-3-5-super-vl-free` | **NVIDIA Nemotron 3.5 Super VL (Gratis)**<br>`nvidia/nemotron-3.5-super-vl:free` | **1.0M** tokens | $0 / $0 | **Sí** | **Alternativa gratuita** multimodal de contexto largo |
-| **13** | `openrouter-free` | **OpenRouter Free (Auto)**<br>`openrouter/free` | **200K** tokens | $0 / $0 | **Sí** | **Router automático gratuito** de respaldo |
-| *(inactivo)* | `deepseek-r1` / `deepseek-r1-free` / `deepseek-chat-v3-free` | Slugs históricos retirados en OpenRouter | — | — | Retirados | Mantenidos con `isActive: false` para compatibilidad histórica |
+| **10** | `glm-5-3-free` | **Z.ai GLM 5.3 (Gratis)**<br>`z-ai/glm-5.3:free` | **1.0M** tokens | $0 / $0 | **Sí** | **Alternativa gratuita** de contexto largo (sujeta a cuota) |
+| **11** | `nemotron-3-5-super-vl-free` | **NVIDIA Nemotron 3.5 Super VL (Gratis)**<br>`nvidia/nemotron-3.5-super-vl:free` | **1.0M** tokens | $0 / $0 | **Sí** | **Alternativa gratuita** multimodal de contexto largo |
+| **12** | `openrouter-free` | **OpenRouter Free (Auto)**<br>`openrouter/free` | **200K** tokens | $0 / $0 | **Sí** | **Router automático gratuito** de respaldo |
+| *(inactivo)* | `deepseek-r1` / `deepseek-r1-free` / `deepseek-chat-v3-free` / `deepseek-v3-2` | Slugs históricos retirados en OpenRouter | — | — | Retirados | Mantenidos con `isActive: false` para compatibilidad histórica |
 
 ---
 
