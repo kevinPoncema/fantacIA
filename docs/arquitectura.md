@@ -315,6 +315,7 @@ Cada proveedor mantiene un diccionario inmutable indexado por una **clave intern
 - **Refresh Token:** token de vida larga (`7d`, configurable) entregado exclusivamente en cookie `HttpOnly` (`rp_refresh_token`, `SameSite=Lax`, `Path=/api/auth`, `Secure` en producción). En `sessions.token_hash` se persiste únicamente su hash.
 - **Rotación y revocación:** `/api/auth/refresh` rota el token en `sessions`; `/api/auth/logout` establece `sessions.revoked_at`. El `JwtAuthGuard` verifica firma/expiración del JWT y estado activo de `sid` en `sessions`, garantizando cierre de sesión inmediato sin Redis.
 - **Contraseñas de usuario:** almacenadas en `users.password_hash` mediante hash unidireccional fuerte (**Argon2id** o **bcrypt**), nunca cifradas reversiblemente.
+- **Excepción `McpModule` (`/api/mcp`):** el servidor MCP sobre Streamable HTTP (*stateless*) utiliza `McpBasicAuthGuard` con **HTTP Basic Auth** (`email:password` o `username:password` verificado con `bcrypt` en `AuthService.verifyBasicCredentials`, sin crear filas en `sessions`). En despliegues en línea debe exponerse únicamente detrás de **HTTPS/TLS**. `McpModule` es una capa de transporte superior sin TypeORM ni repositorios propios; delega en los servicios existentes preservando el carácter *stateless* de `AiModule` y el aislamiento entre `CharacterChatModule` y `RoleplayModule`. Detalle completo en [mcp.md](./mcp.md).
 
 ### 6.2 Cifrado en reposo de API keys (BYOK)
 - **Algoritmo:** **AES-256-GCM** usando `node:crypto` nativo (cero librerías criptográficas externas).
@@ -423,7 +424,25 @@ Para preservar streaming fluido y evitar que modelos económicos rompan la narra
 | `S3_ENABLED` | Sí | `true` o `false` (controla subida y generación IA de imágenes) |
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_FORCE_PATH_STYLE` | Si `S3_ENABLED=true` | Configuración del almacenamiento compatible con S3 (MinIO, R2, S3) |
 | `MEDIA_MAX_UPLOAD_MB` | No | Límite de tamaño por imagen subida (default `5`) |
+| `MCP_ENABLED` | No | `true` o `false` (default `true`); habilita o rechaza `POST /api/mcp` |
+| `MCP_ALLOWED_ORIGINS` | No | Lista CSV opcional de orígenes permitidos para mitigar *DNS rebinding* cuando el cliente MCP envía cabecera `Origin` |
 | `SEED_SYSTEM_PASSWORD` | No | Contraseña del usuario `system1` del seeder de personajes globales (si se omite, se genera una aleatoria). El seeder es idempotente (*insert-if-missing*) y se omite con `NODE_ENV=test` |
+
+La guía operativa completa de despliegue con Docker Compose, Nginx, Ollama, MinIO y respaldos se encuentra en [deploy.md](./deploy.md).
+
+---
+
+## 9.1 Estrategia de contexto, paginación y continuidad de chats largos
+
+- **Paginación automática hacia atrás (`GET /api/chats/:chatId/messages`):** cuando no se envía `afterSequence`, `MessageRepository.findByCursor` consulta los mensajes más recientes (`ORDER BY sequence DESC`) y los invierte a orden cronológico (`ASC`). El frontend carga los últimos **50** mensajes al abrir y solicita bloques de **100** anteriores con `beforeSequence` al hacer scroll cerca del borde superior, preservando la posición de lectura.
+- **Presupuesto dinámico de prompt (`PromptBuilderService`):**
+  - El lorebook se limita a `LOREBOOK_BUDGET_RATIO = 0.15` del presupuesto de entrada.
+  - Los resúmenes de memoria (`MemorySummary`) se limitan a `MEMORY_SUMMARY_BUDGET_RATIO = 0.25`: mientras quepan todos, no se recorta ninguno; al acercarse al límite de la ventana, conserva los más recientes (siempre al menos el último).
+- **Compactación y resumen maestro (*Continuar en chat nuevo*):**
+  - `MemoryCompactionService.scheduleAutoCompactionIfNeeded` compacta en segundo plano al acumular 28 mensajes sin resumir (conservando los 12 más recientes).
+  - `POST /api/chats/:chatId/summaries/digest` consolida resúmenes + mensajes pendientes en un resumen maestro editable en modal (`ContinueInNewChatModal.vue`).
+  - `POST /api/character-chat/chats/:chatId/continue` y `POST /api/roleplay/chats/:chatId/continue` crean un chat nuevo con ese resumen como `MemorySummary` inicial (`startSequence: 1, endSequence: 1`) en una transacción, respetando las fronteras entre módulos (`RoleplayModule` clona `GameState`).
+- **Edición del último turno en compositor:** la UI carga el texto del último mensaje del usuario en el compositor inferior (en lugar de un editor inline dentro de la burbuja), con confirmación/aviso de reversión en `roleplay_game`.
 
 ---
 

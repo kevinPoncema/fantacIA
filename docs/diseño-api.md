@@ -895,7 +895,7 @@ Permite cambiar título, **modelo en caliente**, `maxOutputTokens` y `diceBiasMo
 - **Query Params:**
   - `includeInvalidated`: `false` (default; devuelve `valid` e `incomplete`, y `failed` si se solicita con `includeFailed=true`)
   - `includeFailed`: `false`
-  - `afterSequence` / `beforeSequence` (paginación por cursor secuencial)
+  - `afterSequence` / `beforeSequence` (paginación por cursor secuencial; **sin `afterSequence` devuelve los mensajes más recientes invertidos a orden cronológico `ASC`**, permitiendo cargar p. ej. los últimos `50` al abrir y bloques de `100` hacia atrás con `beforeSequence` al hacer scroll hacia arriba)
   - `limit`: default `50`, máx. `200`
 - **Response `200 OK`:**
 ```json
@@ -947,6 +947,18 @@ Permite cambiar título, **modelo en caliente**, `maxOutputTokens` y `diceBiasMo
 #### `POST /api/chats/:chatId/summaries/compact` *(trigger manual / v2)*
 - **Auth:** JWT. Compacta mensajes antiguos fuera de la ventana reciente aún con `isSummarized = false`.
 - **Response `201 Created`:** objeto `MemorySummary` creado (o `204 No Content` si no hay suficientes mensajes pendientes).
+
+#### `POST /api/chats/:chatId/summaries/digest`
+- **Auth:** JWT. Consolida todos los resúmenes episódicos (`MemorySummary`) existentes y los mensajes válidos sin resumir en un **resumen maestro editable** (*resumen de resúmenes*) usando el modelo de tareas internas. No modifica la conversación origen.
+- **Response `200 OK`:**
+```json
+{
+  "summaryText": "- Resumen consolidado de trama, relaciones, acuerdos y situación actual...",
+  "sourceSummaryCount": 8,
+  "sourceMessageCount": 14
+}
+```
+- **Errores:** `409 Conflict` (`empty_memory_digest_source`) si el chat no tiene ni resúmenes ni mensajes válidos.
 
 #### `GET /api/chats/:chatId/usage`
 - **Auth:** JWT.
@@ -1092,6 +1104,19 @@ Edita únicamente el **último turno** del usuario: invalida el mensaje original
 ```
 - **Errores:** `409 Conflict` (`not_last_user_turn`).
 
+#### `POST /api/character-chat/chats/:chatId/continue`
+Crea un nuevo chat `standard_chat` conservando participantes, `personaSnapshot`, modelo y `maxOutputTokens` del chat origen, e inserta `summaryText` como su primera `MemorySummary` (`startSequence: 1, endSequence: 1`) dentro de la misma transacción. El chat original permanece intacto como archivo.
+- **Auth:** JWT.
+- **Request Body:**
+```json
+{
+  "title": "Acto II — Continuación",
+  "summaryText": "- Resumen maestro revisado por el usuario..."
+}
+```
+- **Response `201 Created`:** objeto `Chat` creado + `initialMessages: []`.
+- **Errores:** `400 Bad Request` (`chat_mode_mismatch`), `404 Not Found` (`chat_not_found`).
+
 ---
 
 ### 4.12 RoleplayModule (`roleplay_game`)
@@ -1150,6 +1175,19 @@ Crea transaccionalmente `Chat` (`mode = "roleplay_game"`), los registros `ChatCh
 }
 ```
 - **Response `201 Created`:** objeto `Chat` completo + `gameState` + `initialMessages`.
+
+#### `POST /api/roleplay/chats/:chatId/continue`
+Crea una nueva partida `roleplay_game` clonando participantes, `personaSnapshot`, modelo, `maxOutputTokens`, `diceBiasMode` y el estado actual de `GameState` (`previousTurnSnapshot: null`), e inserta `summaryText` como su primera `MemorySummary` (`startSequence: 1, endSequence: 1`) de forma transaccional.
+- **Auth:** JWT.
+- **Request Body:**
+```json
+{
+  "title": "Las Ruinas del Alba — Acto II",
+  "summaryText": "- Resumen maestro revisado por el usuario..."
+}
+```
+- **Response `201 Created`:** objeto `Chat` creado + `gameState` clonado + `initialMessages: []`.
+- **Errores:** `400 Bad Request` (`chat_mode_mismatch`), `404 Not Found` (`chat_not_found`, `game_state_not_found`).
 
 #### `GET /api/roleplay/chats/:chatId/game-state`
 - **Auth:** JWT.
@@ -1473,3 +1511,26 @@ data: {"messageId":"e1d2c3b4-1111-4222-8333-444455556666","status":"valid","chat
 | `DICE_ROLL_SIGNING_SECRET` | Secreto HMAC para firmar `rollToken` en `roleplay_game` |
 | `S3_ENABLED` | `true` / `false` (controla `/api/media/*` y `ai_generated`) |
 | `OLLAMA_BASE_URL` | Ej. `http://host.docker.internal:11434/v1` |
+| `MCP_ENABLED` | `true` / `false` (default `true`; habilita o rechaza `/api/mcp`) |
+| `MCP_ALLOWED_ORIGINS` | Lista CSV opcional de orígenes permitidos en `/api/mcp` |
+
+---
+
+## 8. Servidor MCP sobre HTTP (`/api/mcp`)
+
+- **Transporte:** MCP **Streamable HTTP** *stateless* (`POST /api/mcp`). Los métodos `GET /api/mcp` y `DELETE /api/mcp` responden `405 Method Not Allowed` (`Allow: POST`).
+- **Autenticación:** **HTTP Basic Auth** (`Authorization: Basic <base64(email|username:password)>`) exclusiva de `/api/mcp`. No crea filas en `sessions` ni acepta Access JWT. En ausencia o invalidez responde `401 Unauthorized` con `WWW-Authenticate: Basic realm="fantacIA MCP", charset="UTF-8"`.
+- **Herramientas expuestas (sin borrado de chats, sin chateo y sin consumo de IA):**
+  - **Perfil:** `get_my_profile`, `update_my_profile`
+  - **Catálogo IA y Ollama (solo lectura):** `get_ai_catalog`, `list_provider_models`, `list_openrouter_free_models`, `check_ollama_health`, `list_ollama_installed_models`
+  - **Personas:** `list_personas`, `get_persona`, `create_persona`, `update_persona`, `delete_persona`
+  - **Etiquetas:** `list_tags`, `create_tag`, `delete_tag`
+  - **Personajes:** `list_characters`, `get_character`, `create_character`, `update_character`, `archive_character`, `restore_character`
+  - **Lorebooks:** `list_lorebook_entries`, `create_lorebook_entry`, `update_lorebook_entry`, `delete_lorebook_entry`
+  - **Chats (sin borrar ni enviar turnos):** `list_chats`, `get_chat`, `update_chat`, `create_standard_chat`, `continue_standard_chat`, `create_roleplay_chat`, `continue_roleplay_chat`, `list_chat_messages`, `list_chat_summaries`, `get_chat_usage`, `list_chat_characters`, `add_chat_character`, `update_chat_character`, `remove_chat_character`
+  - **Estado y decisiones RPG (sin IA):** `get_game_state`, `update_game_state`, `roll_dice`
+  - **Respaldos JSON:** `export_character`, `export_chat`, `export_full_backup`, `import_backup`
+  - **Media S3 (sin generación IA):** `upload_media_image`, `get_media_object`
+- **Excluidas explícitamente:** `deleteChat`, envío/streaming/reintento/regeneración/continuación/edición de turnos, gestión de credenciales BYOK (`settings`), gestión de sesiones/JWT, gestión de claves MCP, mutaciones en Ollama (`pull`/`unload`/`delete`), compactación/digest de memoria y generación de imágenes con IA.
+- **Errores MCP:** las excepciones de dominio (`DomainException`) dentro de una herramienta se devuelven como `CallToolResult` con `isError: true` y JSON `{ code, message, details?, retryable }` en español.
+- **Guía completa:** consultar [mcp.md](./mcp.md) para catálogo detallado, permisos, variables de entorno y ejemplos de conexión.

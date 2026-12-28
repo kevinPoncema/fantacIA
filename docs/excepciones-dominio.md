@@ -176,6 +176,14 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `InvalidRollTokenException` | `invalid_roll_token` | `400` | `false` | La tirada de dado expiró o no es válida. | Firma HMAC inválida, token expirado, perteneciente a otro chat/usuario o ya consumido (replay). |
 
+### 3.16 Servidor MCP (`mcp/exceptions/mcp.exceptions.ts`)
+
+| Clase | `code` | HTTP | `retryable` | `userMessage` (es) | Cuándo se lanza |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `McpDisabledException` | `mcp_disabled` | `403` | `false` | El servidor MCP está desactivado en este entorno. | `MCP_ENABLED=false` al invocar `/api/mcp`. |
+| `McpBasicAuthRequiredException` | `mcp_basic_auth_required` | `401` | `false` | Se requiere autenticación HTTP Basic válida para usar MCP. | Cabecera `Authorization: Basic ...` ausente, no es Basic o formato `identificador:contraseña` inválido en `/api/mcp`. |
+| `McpInvalidOriginException` | `mcp_invalid_origin` | `403` | `false` | El origen de la solicitud MCP no está permitido. | La cabecera `Origin` enviada por el cliente no pertenece a `MCP_ALLOWED_ORIGINS`. |
+
 ---
 
 ## 4. Índice de archivos activos por módulo
@@ -203,5 +211,8 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 ### `roleplay/exceptions/`
 - **`game-state.exceptions.ts`** *(activo — ver sección 3.14)*
 - **`dice-roll.exceptions.ts`** *(activo — ver sección 3.15)*
+
+### `mcp/exceptions/`
+- **`mcp.exceptions.ts`** *(activo — ver sección 3.16)*
 
 *(Mantener este catálogo sincronizado con `docs/diseño-api.md` cada vez que se agregue, modifique o retire una excepción.)*
