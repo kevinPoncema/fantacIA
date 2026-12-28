@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
+import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import type { DomainErrorDetail } from './common/exceptions/domain.exception';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -38,7 +39,9 @@ function flattenValidationErrors(
 }
 
 async function bootstrapApplication(): Promise<void> {
-  const application = await NestFactory.create(AppModule);
+  const application = await NestFactory.create(AppModule, {
+    bodyParser: false,
+  });
   const configService = application.get(ConfigService);
   const logger = new Logger('Bootstrap');
 
@@ -47,6 +50,8 @@ async function bootstrapApplication(): Promise<void> {
 
   application.setGlobalPrefix('api');
   application.use(requestIdMiddleware);
+  application.use(json({ limit: '10mb' }));
+  application.use(urlencoded({ extended: true, limit: '10mb' }));
   application.use(cookieParser());
   application.useGlobalPipes(
     new ValidationPipe({

@@ -182,7 +182,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (typeof exception !== 'object' || exception === null) {
       return false;
     }
-    return (exception as { code?: unknown }).code === 'LIMIT_FILE_SIZE';
+    const candidate = exception as { code?: unknown; type?: unknown };
+    return (
+      candidate.code === 'LIMIT_FILE_SIZE' ||
+      candidate.type === 'entity.too.large'
+    );
   }
 
   private resolveDefaultCode(statusCode: number): string {
