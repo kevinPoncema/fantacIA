@@ -129,6 +129,24 @@ export class AuthService {
     return this.issueSessionAndTokens(matchedUser as User, deviceLabel);
   }
 
+  async verifyBasicCredentials(
+    rawIdentifier: string,
+    plainPassword: string,
+  ): Promise<{ userId: string; username: string }> {
+    const trimmedIdentifier = rawIdentifier.trim();
+    const matchedUser = await this.findUserByIdentifierWithPasswordHash(
+      trimmedIdentifier,
+    );
+
+    await this.assertValidCredentials(matchedUser, plainPassword);
+
+    const verifiedUser = matchedUser as User;
+    return {
+      userId: verifiedUser.id,
+      username: verifiedUser.username,
+    };
+  }
+
   async refreshAccessToken(
     rawRefreshToken: string | undefined,
   ): Promise<RefreshedTokenResult> {
@@ -353,6 +371,22 @@ export class AuthService {
     if (existingUser) {
       throw new UsernameAlreadyExistsException();
     }
+  }
+
+  private findUserByIdentifierWithPasswordHash(
+    trimmedIdentifier: string,
+  ): Promise<User | null> {
+    if (trimmedIdentifier.length === 0) {
+      return Promise.resolve(null);
+    }
+    if (trimmedIdentifier.includes('@')) {
+      return this.userRepository.findByEmailWithPasswordHash(
+        this.normalizeEmail(trimmedIdentifier),
+      );
+    }
+    return this.userRepository.findByUsernameWithPasswordHash(
+      trimmedIdentifier,
+    );
   }
 
   private async assertValidCredentials(

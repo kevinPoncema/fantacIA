@@ -45,6 +45,14 @@ export class UserRepository {
       .getOne();
   }
 
+  findByUsernameWithPasswordHash(username: string): Promise<User | null> {
+    return this.ormRepository
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.username = :username', { username })
+      .getOne();
+  }
+
   async createUser(input: CreateUserInput): Promise<User> {
     const newUser = this.ormRepository.create({
       username: input.username,
