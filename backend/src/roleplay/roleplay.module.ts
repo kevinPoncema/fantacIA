@@ -20,5 +20,6 @@ import { RoleplayTurnService } from './services/roleplay-turn.service';
     DiceService,
     RoleplayTurnService,
   ],
+  exports: [GameStateService, RoleplayTurnService],
 })
 export class RoleplayModule {}

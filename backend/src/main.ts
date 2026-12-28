@@ -67,6 +67,15 @@ async function bootstrapApplication(): Promise<void> {
     application.enableCors({
       origin: ['http://localhost:5173', 'http://localhost:8080'],
       credentials: true,
+      allowedHeaders: [
+        'Authorization',
+        'Content-Type',
+        'Accept',
+        'X-Request-Id',
+        'Mcp-Session-Id',
+        'MCP-Protocol-Version',
+      ],
+      exposedHeaders: ['X-Request-Id', 'Mcp-Session-Id'],
     });
   }
 

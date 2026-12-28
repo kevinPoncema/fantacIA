@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AiModule } from './ai/ai.module';
 import { CharacterChatModule } from './character-chat/character-chat.module';
 import { validateEnvironment } from './config/env.validation';
+import { McpModule } from './mcp/mcp.module';
 import { RoleplayModule } from './roleplay/roleplay.module';
 import { SharedModule } from './shared/shared.module';
 
@@ -41,6 +42,7 @@ import { SharedModule } from './shared/shared.module';
     SharedModule,
     CharacterChatModule,
     RoleplayModule,
+    McpModule,
   ],
 })
 export class AppModule {}

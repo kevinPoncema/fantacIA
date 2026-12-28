@@ -8,5 +8,6 @@ import { CharacterChatTurnService } from './services/character-chat-turn.service
   imports: [SharedModule, AiModule],
   controllers: [CharacterChatController],
   providers: [CharacterChatTurnService],
+  exports: [CharacterChatTurnService],
 })
 export class CharacterChatModule {}
