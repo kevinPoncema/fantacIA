@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import {
   formatCostUsd,
   formatTokenCount,
@@ -16,6 +16,7 @@ const props = withDefaults(
     speaker?: ChatCharacterSummary | null;
     isLastUserMessage?: boolean;
     isLastAssistantMessage?: boolean;
+    isBeingEdited?: boolean;
     canRetry?: boolean;
     canRegenerate?: boolean;
     isStreaming?: boolean;
@@ -25,6 +26,7 @@ const props = withDefaults(
     speaker: null,
     isLastUserMessage: false,
     isLastAssistantMessage: false,
+    isBeingEdited: false,
     canRetry: false,
     canRegenerate: false,
     isStreaming: false,
@@ -33,28 +35,16 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  edit: [content: string];
+  edit: [];
   regenerate: [];
   continue: [];
   continueStory: [];
   retry: [];
 }>();
 
-const isEditing = ref(false);
-const draftEditContent = ref('');
 const tts = useTextToSpeech();
 const isReadingThisMessage = computed(
   () => tts.isSpeaking.value && tts.speakingMessageId.value === props.message.id,
-);
-
-watch(
-  () => props.message.content,
-  (updated) => {
-    if (!isEditing.value) {
-      draftEditContent.value = updated;
-    }
-  },
-  { immediate: true },
 );
 
 const isUser = computed(() => props.message.senderRole === 'user');
@@ -68,18 +58,6 @@ const OUTCOME_BADGE_CLASS = {
   partial_success: 'border-warning/40 bg-warning/15 text-warning',
   failure: 'border-error/40 bg-error/15 text-error',
 };
-
-function startEditing(): void {
-  draftEditContent.value = props.message.content;
-  isEditing.value = true;
-}
-
-function submitEdit(): void {
-  const trimmed = draftEditContent.value.trim();
-  if (!trimmed) return;
-  emit('edit', trimmed);
-  isEditing.value = false;
-}
 </script>
 
 <template>
@@ -152,44 +130,14 @@ function submitEdit(): void {
         <span class="opacity-80">• {{ getDiceOutcomeLabel(message.rpgEvent.diceRoll.outcome) }}</span>
       </div>
 
-      <!-- Message Body or Inline Editor -->
+      <!-- Message Body -->
       <div
-        v-if="isEditing"
-        class="w-full min-w-[260px] sm:min-w-[400px] rounded-md border border-outline-focus bg-surface-container-high p-3 flex flex-col gap-2"
-      >
-        <textarea
-          v-model="draftEditContent"
-          rows="4"
-          class="w-full rounded-sm border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md text-on-surface focus:outline-none focus:border-primary resize-y"
-        />
-        <p v-if="isRoleplay" class="text-body-sm text-warning flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[15px]">warning</span>
-          Editar el último turno restaurará la ficha al estado previo.
-        </p>
-        <div class="flex justify-end gap-2">
-          <button
-            type="button"
-            class="px-3 py-1.5 rounded-sm border border-outline-variant text-label-md text-on-surface-variant hover:text-on-surface"
-            @click="isEditing = false"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            class="px-3 py-1.5 rounded-sm bg-primary-container hover:bg-primary text-white text-label-md font-medium"
-            @click="submitEdit"
-          >
-            Guardar y reenviar
-          </button>
-        </div>
-      </div>
-
-      <div
-        v-else
-        class="rounded-lg px-4 py-3 text-body-lg leading-[1.68] whitespace-pre-wrap break-words"
+        class="rounded-lg px-4 py-3 text-body-lg leading-[1.68] whitespace-pre-wrap break-words transition-colors"
         :class="
           isUser
-            ? 'bg-surface-container-high border border-outline-variant text-on-surface rounded-tr-xs'
+            ? isBeingEdited
+              ? 'bg-surface-container-high border border-primary/70 ring-1 ring-primary/30 text-on-surface rounded-tr-xs'
+              : 'bg-surface-container-high border border-outline-variant text-on-surface rounded-tr-xs'
             : isFailed
               ? 'max-w-full bg-error-container/30 border border-error/40 text-on-error-container rounded-tl-xs'
               : 'max-w-full bg-surface-container border border-outline-variant/80 text-on-surface rounded-tl-xs'
@@ -203,7 +151,6 @@ function submitEdit(): void {
 
       <!-- Footer: Usage + Last-Turn Actions -->
       <div
-        v-if="!isEditing"
         class="mt-1.5 px-1 flex flex-wrap items-center gap-2 text-mono-sm text-on-surface-variant"
       >
         <span
@@ -219,7 +166,7 @@ function submitEdit(): void {
           v-if="isUser && isLastUserMessage && !isStreaming"
           type="button"
           class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-sans hover:text-on-surface hover:bg-surface-container-high transition-colors"
-          @click="startEditing"
+          @click="emit('edit')"
         >
           <span class="material-symbols-outlined text-[14px]">edit</span>
           Editar

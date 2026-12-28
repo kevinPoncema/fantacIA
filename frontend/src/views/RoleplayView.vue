@@ -40,6 +40,7 @@ const showModelModal = ref(false);
 const showContinueChatModal = ref(false);
 const isSavingModel = ref(false);
 const isCompactingMemory = ref(false);
+const isEditingLastUser = ref(false);
 const showRevertWarningModal = ref(false);
 const pendingRevertAction = ref<(() => Promise<void>) | null>(null);
 
@@ -194,9 +195,39 @@ async function loadWorkspace(): Promise<void> {
   }
 }
 
+async function startEditingLastUser(): Promise<void> {
+  const targetMessage = chatsStore.messages.find(
+    (entry) => entry.id === lastUserMessageId.value,
+  );
+  if (!targetMessage) return;
+
+  isEditingLastUser.value = true;
+  messageDraft.value = targetMessage.content;
+  await nextTick();
+  resizeComposer();
+  const textarea = composerInput.value;
+  if (textarea) {
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  }
+}
+
+function cancelEditingLastUser(): void {
+  isEditingLastUser.value = false;
+  messageDraft.value = '';
+}
+
 async function handleSend(): Promise<void> {
   const trimmed = messageDraft.value.trim();
   if (!trimmed || stream.isStreaming.value) return;
+
+  if (isEditingLastUser.value) {
+    isEditingLastUser.value = false;
+    messageDraft.value = '';
+    handleEditLastUser(trimmed);
+    return;
+  }
+
   const attachedRoll = roleplayStore.pendingRoll;
   messageDraft.value = '';
   roleplayStore.clearPendingRoll();
@@ -416,11 +447,12 @@ onUnmounted(() => {
               :speaker="findSpeaker(message.chatCharacterId)"
               :is-last-user-message="message.id === lastUserMessageId"
               :is-last-assistant-message="message.id === lastAssistantMessageId"
+              :is-being-edited="isEditingLastUser && message.id === lastUserMessageId"
               :can-retry="message.id === lastUserMessageId && canRetryLastUser"
               :can-regenerate="message.id === lastAssistantMessageId && hasPrecedingUserMessage"
               :is-streaming="stream.isStreaming.value"
               is-roleplay
-              @edit="handleEditLastUser"
+              @edit="startEditingLastUser"
               @retry="stream.retryLastTurn(chatId, roleplayStore.pendingRoll?.rollToken)"
               @regenerate="handleRegenerate"
               @continue="stream.continueLastTurn(chatId)"
@@ -491,10 +523,33 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <form class="flex items-center gap-2" @submit.prevent="handleSend">
+          <div
+            v-if="isEditingLastUser"
+            class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-t-xl rounded-b-sm border border-secondary/40 bg-secondary/10 text-label-sm text-secondary"
+          >
+            <span class="inline-flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[15px]">edit</span>
+              Editando último mensaje
+              <span class="text-warning text-[11px]">· restaurará la ficha</span>
+            </span>
             <button
               type="button"
-              class="h-11 w-11 rounded-md border border-secondary/40 bg-surface-container text-secondary hover:bg-secondary/15 inline-flex items-center justify-center shrink-0"
+              class="px-2 py-0.5 rounded-xs text-[11px] font-medium hover:bg-secondary/15 transition-colors"
+              @click="cancelEditingLastUser"
+            >
+              Cancelar
+            </button>
+          </div>
+
+          <form
+            class="flex items-end gap-2 rounded-2xl border bg-surface-container p-2 transition-colors"
+            :class="isEditingLastUser ? 'border-secondary/70 ring-1 ring-secondary/30' : 'border-outline-variant focus-within:border-secondary'"
+            @submit.prevent="handleSend"
+          >
+            <button
+              v-if="!isEditingLastUser"
+              type="button"
+              class="h-10 w-10 rounded-full border border-secondary/40 bg-surface-container-high text-secondary hover:bg-secondary/15 inline-flex items-center justify-center shrink-0"
               title="Tirar dado"
               @click="showDiceModal = true"
             >
@@ -503,18 +558,22 @@ onUnmounted(() => {
             <textarea
               ref="composerInput"
               v-model="messageDraft"
-              rows="3"
+              rows="2"
               placeholder="Describe tu acción ante el Maestro de Juego..."
-              class="flex-1 min-h-[84px] max-h-[40vh] sm:max-h-60 overflow-y-auto rounded-md border border-outline-variant bg-surface-container px-3.5 py-2.5 text-body-md leading-relaxed text-on-surface placeholder:text-outline focus:outline-none focus:border-secondary resize-none"
+              class="flex-1 min-h-[56px] max-h-[45vh] sm:max-h-64 overflow-y-auto bg-transparent px-2.5 py-2 text-body-md leading-relaxed text-on-surface placeholder:text-outline focus:outline-none resize-none"
               @keydown.enter.exact.prevent="handleSend"
+              @keydown.esc="isEditingLastUser && cancelEditingLastUser()"
             />
             <button
               type="submit"
-              class="h-11 w-11 rounded-md bg-secondary hover:bg-secondary/90 text-on-secondary inline-flex items-center justify-center shrink-0 disabled:opacity-40 transition-colors"
+              class="h-10 w-10 rounded-full bg-secondary hover:bg-secondary/90 text-on-secondary inline-flex items-center justify-center shrink-0 disabled:opacity-40 transition-colors"
               :disabled="!messageDraft.trim() || stream.isStreaming.value"
-              aria-label="Enviar acción"
+              :aria-label="isEditingLastUser ? 'Guardar y reenviar acción' : 'Enviar acción'"
+              :title="isEditingLastUser ? 'Guardar y reenviar' : 'Enviar'"
             >
-              <span class="material-symbols-outlined text-[20px]">send</span>
+              <span class="material-symbols-outlined text-[20px]">
+                {{ isEditingLastUser ? 'arrow_upward' : 'send' }}
+              </span>
             </button>
           </form>
         </div>
