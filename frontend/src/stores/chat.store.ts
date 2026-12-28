@@ -19,6 +19,9 @@ import type {
   SignedDiceRollResponse,
 } from '@/types/api.types';
 
+const INITIAL_MESSAGES_LIMIT = 50;
+const OLDER_MESSAGES_BATCH_LIMIT = 100;
+
 export const useChatsStore = defineStore('chats', () => {
   const chats = ref<ChatListItem[]>([]);
   const paginationMeta = ref<PaginationMeta>({
@@ -29,6 +32,8 @@ export const useChatsStore = defineStore('chats', () => {
   });
   const activeChat = ref<ChatDetail | null>(null);
   const messages = ref<MessageRecord[]>([]);
+  const hasMoreMessages = ref(false);
+  const isLoadingOlderMessages = ref(false);
   const summaries = ref<MemorySummaryRecord[]>([]);
   const usage = ref<ChatUsageResponse | null>(null);
   const isLoading = ref(false);
@@ -46,13 +51,16 @@ export const useChatsStore = defineStore('chats', () => {
 
   async function loadChatWorkspace(chatId: string): Promise<ChatDetail> {
     isLoading.value = true;
+    hasMoreMessages.value = false;
+    isLoadingOlderMessages.value = false;
     try {
       const [detail, messagesPage] = await Promise.all([
         chatsApi.get(chatId),
-        chatsApi.listMessages(chatId, { limit: 150 }),
+        chatsApi.listMessages(chatId, { limit: INITIAL_MESSAGES_LIMIT }),
       ]);
       activeChat.value = detail;
       messages.value = messagesPage.items;
+      hasMoreMessages.value = messagesPage.meta.hasMore;
       return detail;
     } finally {
       isLoading.value = false;
@@ -60,8 +68,44 @@ export const useChatsStore = defineStore('chats', () => {
   }
 
   async function refreshMessages(chatId: string): Promise<void> {
-    const messagesPage = await chatsApi.listMessages(chatId, { limit: 150 });
+    const messagesPage = await chatsApi.listMessages(chatId, {
+      limit: INITIAL_MESSAGES_LIMIT,
+    });
     messages.value = messagesPage.items;
+    hasMoreMessages.value = messagesPage.meta.hasMore;
+  }
+
+  async function loadOlderMessages(chatId: string): Promise<number> {
+    if (isLoadingOlderMessages.value || !hasMoreMessages.value) {
+      return 0;
+    }
+    const oldestPersistedMessage = messages.value.find(
+      (entry) => !entry.id.startsWith('optimistic-'),
+    );
+    if (!oldestPersistedMessage) {
+      hasMoreMessages.value = false;
+      return 0;
+    }
+
+    isLoadingOlderMessages.value = true;
+    try {
+      const olderPage = await chatsApi.listMessages(chatId, {
+        beforeSequence: oldestPersistedMessage.sequence,
+        limit: OLDER_MESSAGES_BATCH_LIMIT,
+      });
+      hasMoreMessages.value = olderPage.meta.hasMore;
+
+      const existingIds = new Set(messages.value.map((entry) => entry.id));
+      const newOlderMessages = olderPage.items.filter(
+        (entry) => !existingIds.has(entry.id),
+      );
+      if (newOlderMessages.length > 0) {
+        messages.value = [...newOlderMessages, ...messages.value];
+      }
+      return newOlderMessages.length;
+    } finally {
+      isLoadingOlderMessages.value = false;
+    }
   }
 
   async function loadUsage(chatId: string): Promise<ChatUsageResponse> {
@@ -96,6 +140,8 @@ export const useChatsStore = defineStore('chats', () => {
     if (activeChat.value?.id === chatId) {
       activeChat.value = null;
       messages.value = [];
+      hasMoreMessages.value = false;
+      isLoadingOlderMessages.value = false;
     }
   }
 
@@ -104,12 +150,15 @@ export const useChatsStore = defineStore('chats', () => {
     paginationMeta,
     activeChat,
     messages,
+    hasMoreMessages,
+    isLoadingOlderMessages,
     summaries,
     usage,
     isLoading,
     loadChats,
     loadChatWorkspace,
     refreshMessages,
+    loadOlderMessages,
     loadUsage,
     loadSummaries,
     compactMemory,

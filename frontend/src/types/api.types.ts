@@ -337,6 +337,12 @@ export interface MemorySummaryRecord {
   createdAt: string;
 }
 
+export interface MemoryDigestResponse {
+  summaryText: string;
+  sourceSummaryCount: number;
+  sourceMessageCount: number;
+}
+
 export interface ChatUsageByModel {
   providerModelId: string;
   messageCount: number;

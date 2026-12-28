@@ -14,6 +14,7 @@ import type {
   GameInventoryItem,
   GameNpcNote,
   GameStateRecord,
+  MemoryDigestResponse,
   MemorySummaryRecord,
   MessagesPageResponse,
   PaginatedResponse,
@@ -74,11 +75,19 @@ export const chatsApi = {
   },
   listMessages(
     chatId: string,
-    params: { includeInvalidated?: boolean; includeFailed?: boolean; limit?: number } = {},
+    params: {
+      includeInvalidated?: boolean;
+      includeFailed?: boolean;
+      afterSequence?: number;
+      beforeSequence?: number;
+      limit?: number;
+    } = {},
   ): Promise<MessagesPageResponse> {
     const query = new URLSearchParams();
     if (params.includeInvalidated) query.set('includeInvalidated', 'true');
     if (params.includeFailed) query.set('includeFailed', 'true');
+    if (params.afterSequence !== undefined) query.set('afterSequence', String(params.afterSequence));
+    if (params.beforeSequence !== undefined) query.set('beforeSequence', String(params.beforeSequence));
     if (params.limit) query.set('limit', String(params.limit));
     const suffix = query.toString() ? `?${query.toString()}` : '';
     return apiRequest<MessagesPageResponse>(`/api/chats/${chatId}/messages${suffix}`);
@@ -89,6 +98,12 @@ export const chatsApi = {
   compactMemory(chatId: string): Promise<MemorySummaryRecord | undefined> {
     return apiRequest<MemorySummaryRecord | undefined>(
       `/api/chats/${chatId}/summaries/compact`,
+      { method: 'POST' },
+    );
+  },
+  generateMemoryDigest(chatId: string): Promise<MemoryDigestResponse> {
+    return apiRequest<MemoryDigestResponse>(
+      `/api/chats/${chatId}/summaries/digest`,
       { method: 'POST' },
     );
   },
@@ -137,6 +152,18 @@ export const characterChatApi = {
       method: 'POST',
       body: payload,
     });
+  },
+  continueInNewChat(
+    chatId: string,
+    payload: { title?: string | null; summaryText: string },
+  ): Promise<CreateStandardChatResponse> {
+    return apiRequest<CreateStandardChatResponse>(
+      `/api/character-chat/chats/${chatId}/continue`,
+      {
+        method: 'POST',
+        body: payload,
+      },
+    );
   },
   streamMessage(
     chatId: string,
@@ -242,6 +269,18 @@ export const roleplayApi = {
       method: 'POST',
       body: payload,
     });
+  },
+  continueInNewChat(
+    chatId: string,
+    payload: { title?: string | null; summaryText: string },
+  ): Promise<CreateRoleplayChatResponse> {
+    return apiRequest<CreateRoleplayChatResponse>(
+      `/api/roleplay/chats/${chatId}/continue`,
+      {
+        method: 'POST',
+        body: payload,
+      },
+    );
   },
   getGameState(chatId: string): Promise<GameStateRecord> {
     return apiRequest<GameStateRecord>(`/api/roleplay/chats/${chatId}/game-state`);

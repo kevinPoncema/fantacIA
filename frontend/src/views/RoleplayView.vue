@@ -5,6 +5,7 @@ import { roleplayApi } from '@/api/chats.api';
 import { ApiClientError } from '@/api/http-client';
 import CharacterAvatar from '@/components/CharacterAvatar.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
+import ContinueInNewChatModal from '@/components/ContinueInNewChatModal.vue';
 import DiceRollModal from '@/components/DiceRollModal.vue';
 import GameStatePanel from '@/components/GameStatePanel.vue';
 import MessageBubble from '@/components/MessageBubble.vue';
@@ -36,6 +37,7 @@ const isSidePanelOpen = ref(true);
 const activePanelTab = ref<'state' | 'scene' | 'usage' | 'memory'>('state');
 const showDiceModal = ref(false);
 const showModelModal = ref(false);
+const showContinueChatModal = ref(false);
 const isSavingModel = ref(false);
 const isCompactingMemory = ref(false);
 const showRevertWarningModal = ref(false);
@@ -71,8 +73,10 @@ const hasPrecedingUserMessage = computed(() =>
 const draftSegments = computed(() => parseNarrativeSegments(stream.draftContent.value));
 
 const PIN_TO_BOTTOM_THRESHOLD_PX = 96;
+const LOAD_OLDER_THRESHOLD_PX = 160;
 const isPinnedToBottom = ref(true);
 let pendingScrollFrameId: number | null = null;
+let isRestoringScrollFromHistory = false;
 
 const speakersById = computed(() => {
   const map = new Map<string, ChatCharacterSummary>();
@@ -92,12 +96,39 @@ function findSpeaker(chatCharacterId: string | null): ChatCharacterSummary | nul
   return speakersById.value.get(chatCharacterId) ?? gameMasterSpeaker.value;
 }
 
+async function loadOlderMessagesPreservingScroll(): Promise<void> {
+  const container = messagesContainer.value;
+  if (!container || chatsStore.isLoadingOlderMessages || !chatsStore.hasMoreMessages) {
+    return;
+  }
+
+  const previousScrollHeight = container.scrollHeight;
+  const previousScrollTop = container.scrollTop;
+  isRestoringScrollFromHistory = true;
+  try {
+    const loadedCount = await chatsStore.loadOlderMessages(chatId.value);
+    if (loadedCount === 0) return;
+    await nextTick();
+    const updatedContainer = messagesContainer.value;
+    if (updatedContainer) {
+      updatedContainer.scrollTop =
+        updatedContainer.scrollHeight - previousScrollHeight + previousScrollTop;
+    }
+  } finally {
+    isRestoringScrollFromHistory = false;
+  }
+}
+
 function handleMessagesScroll(): void {
   const container = messagesContainer.value;
   if (!container) return;
   const distanceFromBottom =
     container.scrollHeight - container.scrollTop - container.clientHeight;
   isPinnedToBottom.value = distanceFromBottom <= PIN_TO_BOTTOM_THRESHOLD_PX;
+
+  if (container.scrollTop <= LOAD_OLDER_THRESHOLD_PX && !isRestoringScrollFromHistory) {
+    void loadOlderMessagesPreservingScroll();
+  }
 }
 
 function scheduleScrollToBottom(force = false): void {
@@ -138,6 +169,7 @@ watch(messageDraft, () => {
 watch(
   () => [chatsStore.messages.length, stream.draftContent.value],
   () => {
+    if (isRestoringScrollFromHistory) return;
     scheduleScrollToBottom(false);
   },
 );
@@ -253,6 +285,12 @@ async function handleCompactMemory(): Promise<void> {
   }
 }
 
+async function handleContinuedInNewChat(newChatId: string): Promise<void> {
+  showContinueChatModal.value = false;
+  toastStore.success('Nueva partida creada con el contexto resumido y la ficha actual.');
+  await router.push(`/roleplay/${newChatId}`);
+}
+
 watch(
   () => [isSidePanelOpen.value, activePanelTab.value] as const,
   ([isOpen, tab]) => {
@@ -348,6 +386,27 @@ onUnmounted(() => {
               {{ roleplayStore.gameState.initialScenario }}
             </p>
           </section>
+
+          <div
+            v-if="chatsStore.isLoadingOlderMessages || chatsStore.hasMoreMessages"
+            class="flex justify-center py-1"
+          >
+            <span
+              v-if="chatsStore.isLoadingOlderMessages"
+              class="inline-flex items-center gap-1.5 text-label-sm text-on-surface-variant"
+            >
+              <span class="material-symbols-outlined text-[15px] animate-spin">progress_activity</span>
+              Cargando mensajes anteriores...
+            </span>
+            <button
+              v-else
+              type="button"
+              class="px-3 py-1 rounded-full border border-outline-variant bg-surface-container hover:bg-surface-container-high text-label-sm text-on-surface-variant transition-colors"
+              @click="loadOlderMessagesPreservingScroll"
+            >
+              Cargar mensajes anteriores
+            </button>
+          </div>
 
           <TransitionGroup name="msg" tag="div" class="flex flex-col gap-5">
             <MessageBubble
@@ -537,6 +596,15 @@ onUnmounted(() => {
           >
             {{ isCompactingMemory ? 'Compactando memoria...' : 'Compactar memoria ahora' }}
           </button>
+          <button
+            type="button"
+            class="w-full py-2 rounded-sm border border-secondary/40 bg-secondary/10 hover:bg-secondary/20 text-label-md text-secondary inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+            :disabled="stream.isStreaming.value"
+            @click="showContinueChatModal = true"
+          >
+            <span class="material-symbols-outlined text-[16px]">auto_stories</span>
+            Continuar en chat nuevo
+          </button>
           <div v-if="chatsStore.summaries.length === 0" class="text-body-sm text-on-surface-variant italic">
             Sin resúmenes episódicos todavía.
           </div>
@@ -580,6 +648,15 @@ onUnmounted(() => {
       tone="warning"
       @cancel="showRevertWarningModal = false; pendingRevertAction = null"
       @confirm="confirmRevertAction"
+    />
+
+    <ContinueInNewChatModal
+      :open="showContinueChatModal"
+      :chat-id="chatId"
+      mode="roleplay_game"
+      :source-title="chat.title || gameMasterSpeaker?.name || 'Partida'"
+      @close="showContinueChatModal = false"
+      @created="handleContinuedInNewChat"
     />
   </div>
 </template>
