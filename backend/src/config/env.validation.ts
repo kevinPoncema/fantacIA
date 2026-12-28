@@ -26,6 +26,8 @@ export interface ValidatedEnvironment {
   S3_SECRET_KEY?: string;
   S3_FORCE_PATH_STYLE: boolean;
   MEDIA_MAX_UPLOAD_MB: number;
+  MCP_ENABLED: boolean;
+  MCP_ALLOWED_ORIGINS?: string;
 }
 
 const VALID_NODE_ENVIRONMENTS: readonly NodeEnvironment[] = [
@@ -308,6 +310,11 @@ export function validateEnvironment(
       rawEnvironment,
       'MEDIA_MAX_UPLOAD_MB',
       5,
+    ),
+    MCP_ENABLED: readBoolean(rawEnvironment, 'MCP_ENABLED', true),
+    MCP_ALLOWED_ORIGINS: readOptionalString(
+      rawEnvironment,
+      'MCP_ALLOWED_ORIGINS',
     ),
   };
 }

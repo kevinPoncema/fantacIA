@@ -32,6 +32,8 @@ describe('validateEnvironment', () => {
     expect(validated.S3_ENABLED).toBe(false);
     expect(validated.S3_FORCE_PATH_STYLE).toBe(true);
     expect(validated.MEDIA_MAX_UPLOAD_MB).toBe(5);
+    expect(validated.MCP_ENABLED).toBe(true);
+    expect(validated.MCP_ALLOWED_ORIGINS).toBeUndefined();
     expect(validated.S3_BUCKET).toBeUndefined();
   });
 
