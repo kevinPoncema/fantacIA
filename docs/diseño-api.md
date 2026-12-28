@@ -142,18 +142,21 @@ Query params opcionales comunes: `page` (default `1`), `limit` (default `20`, m�
 | **Chats (base)** | `GET` | `/api/chats/:chatId/messages` | Sí | Historial paginado de mensajes |
 | **Chats (base)** | `GET` | `/api/chats/:chatId/summaries` | Sí | Listar resúmenes episódicos (`MemorySummary`) |
 | **Chats (base)** | `POST` | `/api/chats/:chatId/summaries/compact` | Sí | Disparar compactación manual de memoria (v2) |
+| **Chats (base)** | `POST` | `/api/chats/:chatId/summaries/digest` | Sí | Generar resumen maestro editable (*resumen de resúmenes*) |
 | **Chats (base)** | `GET` | `/api/chats/:chatId/usage` | Sí | Totales de tokens y costo estimado del chat |
 | **ChatCharacters** | `GET` | `/api/chats/:chatId/characters` | Sí | Listar personajes vinculados al chat |
 | **ChatCharacters** | `POST` | `/api/chats/:chatId/characters` | Sí | Vincular personaje adicional al chat |
 | **ChatCharacters** | `PATCH` | `/api/chats/:chatId/characters/:chatCharacterId` | Sí | Cambiar rol, `isActiveInScene` o `localNotes` |
 | **ChatCharacters** | `DELETE` | `/api/chats/:chatId/characters/:chatCharacterId` | Sí | Desvincular personaje del chat |
 | **CharacterChat** | `POST` | `/api/character-chat/chats` | Sí | Crear chat en modo `standard_chat` |
+| **CharacterChat** | `POST` | `/api/character-chat/chats/:chatId/continue` | Sí | Continuar conversación en chat nuevo con resumen maestro inicial |
 | **CharacterChat** | `POST` | `/api/character-chat/chats/:chatId/messages/stream` | Sí | Enviar mensaje y recibir streaming SSE |
 | **CharacterChat** | `POST` | `/api/character-chat/chats/:chatId/messages/retry/stream` | Sí | Reintentar último turno fallido sin duplicar mensaje |
 | **CharacterChat** | `POST` | `/api/character-chat/chats/:chatId/messages/regenerate/stream` | Sí | Invalidar última respuesta IA y regenerar vía SSE |
 | **CharacterChat** | `POST` | `/api/character-chat/chats/:chatId/messages/continue/stream` | Sí | Continuar respuesta `incomplete` vía SSE |
 | **CharacterChat** | `PATCH` | `/api/character-chat/chats/:chatId/messages/last-user` | Sí | Editar último mensaje del usuario e invalidar el turno |
 | **Roleplay** | `POST` | `/api/roleplay/chats` | Sí | Crear partida `roleplay_game` + `GameState` inicial |
+| **Roleplay** | `POST` | `/api/roleplay/chats/:chatId/continue` | Sí | Continuar partida en chat nuevo clonando `GameState` y resumen maestro |
 | **Roleplay** | `GET` | `/api/roleplay/chats/:chatId/game-state` | Sí | Leer ficha viva `GameState` |
 | **Roleplay** | `PATCH` | `/api/roleplay/chats/:chatId/game-state` | Sí | Editar manualmente atributos, inventario, ubicación, NPCs |
 | **Roleplay** | `POST` | `/api/roleplay/chats/:chatId/dice-rolls` | Sí | Tirar dado en servidor (azar real + sesgo + firma) |

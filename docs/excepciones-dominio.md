@@ -140,6 +140,7 @@ Este documento es el **registro vivo** de todas las excepciones de dominio perso
 | `GenerationInProgressException` | `generation_in_progress` | `409` | `true` | Ya hay una respuesta generándose para esta conversación. | Se solicita otro turno SSE mientras el mismo `chatId` mantiene bloqueo activo. |
 | `NoIncompleteMessageException` | `no_incomplete_message` | `409` | `false` | No hay una respuesta incompleta disponible para continuar. | Se llama a `/continue/stream` sin que el último mensaje sea `assistant` con `status = "incomplete"`. |
 | `NoRetryableMessageException` | `no_retryable_message` | `409` | `false` | No hay un último turno del usuario pendiente de respuesta. | Se llama a `/retry/stream` cuando el último mensaje válido no pertenece al usuario. |
+| `EmptyMemoryDigestSourceException` | `empty_memory_digest_source` | `409` | `false` | No hay suficientes mensajes ni resúmenes en esta conversación para generar un resumen maestro. | Se llama a `POST /api/chats/:chatId/summaries/digest` en un chat sin resúmenes ni mensajes válidos. |
 
 ### 3.12 Personajes en chat (`shared/exceptions/chat-character.exceptions.ts`)
 
