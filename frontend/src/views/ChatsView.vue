@@ -18,6 +18,7 @@ const modeFilter = ref<'' | ChatMode>('');
 const searchQuery = ref('');
 const chatToDelete = ref<ChatListItem | null>(null);
 const isDeleting = ref(false);
+const isImporting = ref(false);
 
 async function fetchChats(): Promise<void> {
   try {
@@ -43,6 +44,31 @@ async function handleExportChat(chat: ChatListItem): Promise<void> {
     toastStore.success('Partida exportada en JSON.');
   } catch (error) {
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo exportar la partida.');
+  }
+}
+
+async function handleImportChat(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  isImporting.value = true;
+  try {
+    const result = await backupApi.importFile(file);
+    await fetchChats();
+    const counts = result.importedCounts;
+    toastStore.success(
+      `Importación completada: ${counts.chats} chat(s), ${counts.messages} mensaje(s), ${counts.characters} personaje(s).`,
+    );
+  } catch (error) {
+    toastStore.error(
+      error instanceof ApiClientError
+        ? error.message
+        : 'No se pudo importar el archivo JSON.',
+    );
+  } finally {
+    isImporting.value = false;
+    input.value = '';
   }
 }
 
@@ -86,13 +112,29 @@ onMounted(() => {
           Retoma tus conversaciones y campañas de rol activas.
         </p>
       </div>
-      <RouterLink
-        to="/chats/new"
-        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm bg-primary-container hover:bg-primary text-white text-label-lg font-medium transition-colors min-h-[44px] shrink-0"
-      >
-        <span class="material-symbols-outlined text-[20px]">add</span>
-        Nueva partida
-      </RouterLink>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <label
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm border border-outline-variant bg-surface-container hover:bg-surface-container-high text-on-surface text-label-lg transition-colors min-h-[44px] cursor-pointer"
+          :class="{ 'opacity-60 pointer-events-none': isImporting }"
+        >
+          <span class="material-symbols-outlined text-[20px]">upload_file</span>
+          {{ isImporting ? 'Importando...' : 'Importar partida' }}
+          <input
+            type="file"
+            accept="application/json,.json"
+            class="sr-only"
+            :disabled="isImporting"
+            @change="handleImportChat"
+          />
+        </label>
+        <RouterLink
+          to="/chats/new"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm bg-primary-container hover:bg-primary text-white text-label-lg font-medium transition-colors min-h-[44px]"
+        >
+          <span class="material-symbols-outlined text-[20px]">add</span>
+          Nueva partida
+        </RouterLink>
+      </div>
     </header>
 
     <!-- Filters & Search -->

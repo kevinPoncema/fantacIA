@@ -210,9 +210,7 @@ async function handleImportFile(event: Event): Promise<void> {
 
   isImporting.value = true;
   try {
-    const rawText = await file.text();
-    const parsedJson = JSON.parse(rawText) as unknown;
-    lastImportSummary.value = await backupApi.importJson(parsedJson);
+    lastImportSummary.value = await backupApi.importFile(file);
     toastStore.success('Respaldo importado con UUIDs regenerados.');
   } catch (error) {
     toastStore.error(

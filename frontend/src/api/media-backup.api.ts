@@ -66,4 +66,12 @@ export const backupApi = {
       body: payload,
     });
   },
+  importFile(file: File): Promise<BackupImportResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest<BackupImportResponse>('/api/backup/import', {
+      method: 'POST',
+      body: formData,
+    });
+  },
 };

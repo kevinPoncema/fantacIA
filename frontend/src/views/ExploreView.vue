@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { ApiClientError } from '@/api/http-client';
+import { backupApi } from '@/api/media-backup.api';
 import CharacterAvatar from '@/components/CharacterAvatar.vue';
 import { useAuthStore } from '@/stores/auth.store';
 import { useToastStore } from '@/stores/toast.store';
@@ -20,6 +21,7 @@ const modeFilter = ref<'' | ChatMode>('');
 const selectedTagSlug = ref('');
 const searchQuery = ref('');
 const currentPage = ref(1);
+const isImporting = ref(false);
 
 const myCharactersInList = computed(() =>
   charactersStore.characters.filter((entry) => entry.creatorId === authStore.user?.id),
@@ -42,6 +44,34 @@ async function fetchCatalog(): Promise<void> {
     });
   } catch (error) {
     toastStore.error(error instanceof ApiClientError ? error.message : 'No se pudo cargar el catálogo.');
+  }
+}
+
+async function handleImportCharacter(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  isImporting.value = true;
+  try {
+    const result = await backupApi.importFile(file);
+    await Promise.all([
+      tagsStore.loadTags().catch(() => {}),
+      fetchCatalog(),
+    ]);
+    const counts = result.importedCounts;
+    toastStore.success(
+      `Importación completada: ${counts.characters} personaje(s), ${counts.lorebookEntries} regla(s) de lorebook.`,
+    );
+  } catch (error) {
+    toastStore.error(
+      error instanceof ApiClientError
+        ? error.message
+        : 'No se pudo importar el archivo JSON.',
+    );
+  } finally {
+    isImporting.value = false;
+    input.value = '';
   }
 }
 
@@ -81,13 +111,29 @@ onMounted(() => {
           Descubre personajes de la comunidad y administra tus propias creaciones.
         </p>
       </div>
-      <RouterLink
-        to="/characters/new"
-        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm bg-primary-container hover:bg-primary text-white text-label-lg font-medium transition-colors min-h-[44px] shrink-0"
-      >
-        <span class="material-symbols-outlined text-[20px]">person_add</span>
-        Crear personaje
-      </RouterLink>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <label
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm border border-outline-variant bg-surface-container hover:bg-surface-container-high text-on-surface text-label-lg transition-colors min-h-[44px] cursor-pointer"
+          :class="{ 'opacity-60 pointer-events-none': isImporting }"
+        >
+          <span class="material-symbols-outlined text-[20px]">upload_file</span>
+          {{ isImporting ? 'Importando...' : 'Importar personaje' }}
+          <input
+            type="file"
+            accept="application/json,.json"
+            class="sr-only"
+            :disabled="isImporting"
+            @change="handleImportCharacter"
+          />
+        </label>
+        <RouterLink
+          to="/characters/new"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm bg-primary-container hover:bg-primary text-white text-label-lg font-medium transition-colors min-h-[44px]"
+        >
+          <span class="material-symbols-outlined text-[20px]">person_add</span>
+          Crear personaje
+        </RouterLink>
+      </div>
     </header>
 
     <!-- Controls -->
