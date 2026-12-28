@@ -181,7 +181,7 @@ export const OPENROUTER_MODELS_CATALOG: Readonly<
     requiresApiKey: true,
     supportsStructuredJson: true,
     contextWindowTokens: 163_000,
-    isActive: true,
+    isActive: false,
   },
   'deepseek-chat-v3-free': {
     modelKey: 'deepseek-chat-v3-free',

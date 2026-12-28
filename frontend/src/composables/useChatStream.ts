@@ -33,7 +33,6 @@ const PREFERRED_FALLBACK_ORDER: readonly string[] = [
   'deepseek-v4-flash-latest',
   'mimo-v2-6-flash',
   'minimax-m3-1-flash',
-  'deepseek-v3-2',
 ];
 
 function waitWithAbort(delayMs: number, signal: AbortSignal): Promise<boolean> {
